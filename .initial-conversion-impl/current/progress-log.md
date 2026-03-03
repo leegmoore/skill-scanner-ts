@@ -20,12 +20,17 @@
 - [x] (Turn 6) Stage 1C skeleton: added policy/rules/analyzer scaffolding with compile-safe stubs in `src/policy/{scan-policy,yara-modes,presets}.ts`, `src/rules/{patterns,yara-scanner,rule-registry}.ts`, and `src/core/analyzers/base.ts`
 - [x] (Turn 6) Stage 1C skeleton exports: wired new Stage 1C SDK exports/types in `src/index.ts`
 - [x] (Turn 6) Verification gate run: `bun run verify` passes with all tests green (138 tests)
+- [x] (Turn 7) Stage 1C tests: ported `test_scan_policy.py` baseline coverage to `test/policy/scan-policy.test.ts` (defaults, YAML merge/customization, presets, round-trip, helper getters)
+- [x] (Turn 7) Stage 1C tests: ported `test_rule_registry.py` baseline coverage to `test/rules/rule-registry.test.ts` (RuleDefinition defaults, RuleRegistry behavior, PackLoader discovery/loading scenarios)
+- [x] (Turn 7) Stage 1C tests gate run: `bun run test` compiles and runs; failures are from expected `NotImplementedError` stubs in `ScanPolicy`, `RuleRegistry`, and `PackLoader`
 
 ## In Progress
-- Stage 1C tests: port policy/rule/yara tests and ensure they compile against stubs (expected runtime failures from `NotImplementedError`)
+- Stage 1C tests: port remaining files (`test_yara_true_positives.py`, policy-knob/taxonomy-customization slices relevant to Stage 1C) while keeping failures limited to unimplemented stubs
 
 ## Up Next
-- [ ] Stage 1C tests: port test_scan_policy.py, test_rule_registry.py, test_yara_true_positives.py, test_policy_knobs.py, test_taxonomy_customization.py
+- [ ] Stage 1C tests: port `test_yara_true_positives.py` into `test/rules/yara-scanner.test.ts`
+- [ ] Stage 1C tests: port Stage-1C-relevant policy-knob tests into `test/policy/policy-knobs.test.ts` (policy-only/rule-only scope; skip scanner-integrated checks until Stage 4)
+- [ ] Stage 1C tests: port Stage-1C-relevant taxonomy-customization tests into `test/threats/taxonomy-customization.test.ts`
 - [ ] Stage 1C implementation: fill in policy/rule stubs
 
 ## Notes to Self
@@ -34,11 +39,13 @@
 - `YaraModeConfig`, `SecurityRule`/`RuleLoader`, `YaraScanner`, `RuleRegistry`/`PackLoader`, and `BaseAnalyzer` are all scaffolded and exported for next-turn test porting.
 - `src/index.ts` now exports the new Stage 1C modules and associated option/result types so test imports can target SDK entrypoints.
 - `biome lint` still reports static-only class warnings for `SkillScannerConstants` and `ThreatMapping`, but they are warnings only and do not fail `verify`.
-- Verification status this turn: `bun run verify` passes (`format:check`, `lint`, `typecheck`, and `test`; 138 tests passing).
+- New Stage 1C test files added this turn: `test/policy/scan-policy.test.ts` and `test/rules/rule-registry.test.ts`.
+- Verification status this turn: `bun run verify` fails at `bun run test` with 21 expected failures from unimplemented stubs (`ScanPolicy.default/fromPreset/presetNames/fromYaml`, `RuleRegistry.register/registerPack`, `PackLoader.loadPack/discoverPacks/buildRegistry`).
+- `bun run lint` and `bun run typecheck` both pass (aside from existing static-only-class warnings).
 - Commit is still blocked in this sandbox: `git add -A && git commit` fails with `Unable to create '.git/index.lock': Operation not permitted`.
 
 ## Next Turn Goal
-Start Stage 1C tests: port `test_scan_policy.py` and `test_rule_registry.py` first (compile + run), keeping assertions behavioral and letting stubs fail at runtime.
+Finish Stage 1C tests sub-phase by porting `yara-scanner` and the Stage-1C-relevant policy/taxonomy test slices, then run `bun run verify` to confirm all failures are still only from intentional stubs before starting implementation.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

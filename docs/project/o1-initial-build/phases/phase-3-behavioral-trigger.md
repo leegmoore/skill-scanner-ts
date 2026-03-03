@@ -43,7 +43,7 @@ tree-sitter integration with Python and Bash grammars. AST parsing of Python sou
 
 **Initialization pattern** (async, must happen once at startup):
 ```typescript
-import Parser, { Language } from "web-tree-sitter";
+import { Parser, Language } from "web-tree-sitter";
 
 await Parser.init();
 const parser = new Parser();

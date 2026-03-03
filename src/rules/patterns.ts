@@ -185,14 +185,26 @@ export class RuleLoader {
 				throw new Error(`No .yaml rule files found in ${rulesPath}`);
 			}
 			for (const yamlFile of yamlFiles) {
-				const parsed = yaml.parse(readFileSync(resolve(rulesPath, yamlFile), "utf-8"));
+				let parsed: unknown;
+				try {
+					parsed = yaml.parse(readFileSync(resolve(rulesPath, yamlFile), "utf-8"));
+				} catch (error) {
+					const message = error instanceof Error ? error.message : String(error);
+					throw new Error(`Failed to load rules from ${yamlFile}: ${message}`);
+				}
 				if (!Array.isArray(parsed)) {
 					throw new Error(`Failed to load rules from ${yamlFile}: expected a YAML list of rule objects`);
 				}
 				rulesData = [...rulesData, ...parsed];
 			}
 		} else {
-			const parsed = yaml.parse(readFileSync(rulesPath, "utf-8"));
+			let parsed: unknown;
+			try {
+				parsed = yaml.parse(readFileSync(rulesPath, "utf-8"));
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				throw new Error(`Failed to load rules from ${rulesPath}: ${message}`);
+			}
 			if (!Array.isArray(parsed)) {
 				throw new Error(`Failed to load rules from ${rulesPath}: expected a YAML list of rule objects`);
 			}

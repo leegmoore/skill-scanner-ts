@@ -32,24 +32,29 @@
 - [x] (Turn 9) Stage 1C implementation: completed `YaraScanner` in `src/rules/yara-scanner.ts` using `@litko/yara-x` (`create` + `addRuleFile`), text scan + binary fallback, and loaded-rules helper
 - [x] (Turn 9) Stage 1C implementation: completed `SecurityRule` + `RuleLoader` in `src/rules/patterns.ts`, plus `src/policy/{yara-modes,presets}.ts` and `src/config/constants.ts` helpers
 - [x] (Turn 9) Verification gate run: `bun run verify` passes with all tests green (220 tests)
+- [x] (Turn 10) Stage 1C coverage follow-up: ported `test_yara_modes.py` parity coverage to `test/policy/yara-modes.test.ts` (preset construction, thresholds, rule enable/disable logic, serialization, mode descriptions)
+- [x] (Turn 10) Stage 1C coverage follow-up: added dedicated `test/rules/patterns.test.ts` for `SecurityRule` matching/exclusion/multiline behavior and `RuleLoader` lookup/error paths
+- [x] (Turn 10) Stage 1C parity fix: updated `RuleLoader.loadRules()` in `src/rules/patterns.ts` to wrap YAML parse/read failures with Python-style `Failed to load rules from ...` errors
+- [x] (Turn 10) Verification gate run: `bun run verify` passes with all tests green (240 tests)
 
 ## In Progress
-- Stage 1C follow-up: check whether any remaining Python test files for `patterns`/`yara_modes` need explicit TS test ports before moving into Phase 2
+- Phase transition prep: awaiting orchestrator confirmation to begin Stage 2 skeleton
 
 ## Up Next
-- [ ] Stage 1C coverage follow-up: add/port dedicated tests for `src/rules/patterns.ts` and `src/policy/yara-modes.ts` if required by the remaining mapped Python suites
-- [ ] Start next phase handoff: prepare Stage 2 skeleton work once orchestrator confirms Phase 1C is accepted
+- [ ] Start Stage 2 skeleton: scaffold static analyzer/parser modules and wire exports/types for compile-only stubs
+- [ ] Port Stage 2 test skeletons so suites compile and fail only on `Not implemented` stubs
 
 ## Notes to Self
 - Stage 1C implementation is now complete for all currently scaffolded modules under `src/policy` and `src/rules`; no `NotImplementedError` stubs remain there.
 - `@litko/yara-x` integration uses `create()` + `addRuleFile(...)` over the 14 upstream `.yara` files in `src/data/packs/core/yara`; all scanner parity tests pass.
 - `test/rules/yara-scanner.test.ts` is the runtime hotspot (~60s) because each test constructs a new scanner and recompiles rules; functionally correct but expensive.
+- `test_yara_modes.py` parity is now covered at the config layer; Python `StaticAnalyzer` integration assertions stay deferred until Stage 2 provides `src/core/analyzers/static.ts`.
 - `biome lint` still reports static-only class warnings for `SkillScannerConstants` and `ThreatMapping`, but they are warnings only and do not fail `verify`.
 - Verification status this turn: `bun run verify` passes fully (format, lint, typecheck, test).
 - Commit is still blocked in this sandbox: `git add -A && git commit` fails with `Unable to create '.git/index.lock': Operation not permitted`.
 
 ## Next Turn Goal
-Confirm whether additional Stage 1C Python tests (patterns/yara-modes specific) must be ported; if not, begin the next phase with Stage 2 skeleton implementation.
+Begin Stage 2 skeleton by creating analyzer/parser stubs and type wiring so `bun run typecheck` stays green before Stage 2 tests are added.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

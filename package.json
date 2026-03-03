@@ -32,7 +32,6 @@
 		"gray-matter": "^4.0.3",
 		"ollama-ai-provider-v2": "^3.3.1",
 		"pathe": "^2.0.3",
-		"pdf-parse": "^2.4.5",
 		"tar": "^7.5.9",
 		"tree-sitter-bash": "^0.25.1",
 		"tree-sitter-python": "^0.25.0",

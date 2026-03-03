@@ -45,8 +45,6 @@ Runtime infrastructure for the automated Python → TypeScript port of skill-sca
     └── ...
 ```
 
-Project-level documents (PRD, EPIC, scaffolding spec, loop design) live at `docs/project/`, not here. They belong to the project, not the loop.
-
 ---
 
 ## What's Project-Scoped vs Phase-Scoped

@@ -20,11 +20,7 @@ Runtime infrastructure for the automated Python → TypeScript port of skill-sca
 │   ├── implementor-exit.md      # Injected at the end of every implementor prompt
 │   └── orchestrator-seed.md     # First prompt for the orchestrator session (used once)
 │
-├── plans/                       # Read-only reference material
-│   ├── PRD.md                   # Product requirements
-│   ├── EPIC.md                  # Full epic with all ACs/TCs
-│   ├── scaffolding-spec.md      # Project setup spec (completed)
-│   ├── loop-design.md           # How the loop works (architecture doc)
+├── plans/                       # Loop-specific reference material
 │   ├── run-implementor.md       # Script behavior reference
 │   └── phases/                  # Phase planning docs — one per phase
 │       ├── phase-1-foundation.md
@@ -48,6 +44,8 @@ Runtime infrastructure for the automated Python → TypeScript port of skill-sca
     ├── phase-2/
     └── ...
 ```
+
+Project-level documents (PRD, EPIC, scaffolding spec, loop design) live at `docs/project/`, not here. They belong to the project, not the loop.
 
 ---
 

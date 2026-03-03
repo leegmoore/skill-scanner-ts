@@ -74,13 +74,9 @@ All loop infrastructure lives under `.initial-conversion-impl/`:
 │   ├── implementor-intro.md     # static, injected every turn
 │   ├── implementor-exit.md      # static, injected every turn
 │   └── orchestrator-seed.md     # this file (first prompt only)
-├── plans/                       # read-only reference
-│   ├── PRD.md
-│   ├── EPIC.md
-│   ├── scaffolding-spec.md
-│   ├── loop-design.md
+├── plans/                       # loop-specific reference
 │   ├── run-implementor.md       # script behavior reference
-│   └── phases/
+│   └── phases/                  # phase planning docs
 │       ├── phase-1-foundation.md
 │       ├── phase-2-static-analysis.md
 │       ├── phase-3-behavioral-trigger.md
@@ -98,6 +94,7 @@ All loop infrastructure lives under `.initial-conversion-impl/`:
 ```
 
 Other key locations:
+- **Project docs:** `docs/project/` (PRD, EPIC, scaffolding spec, loop design)
 - **Python source:** `skill-scanner/skill_scanner/`
 - **Python tests:** `skill-scanner/tests/`
 - **Reference TS project:** `../ccs-cloner/`

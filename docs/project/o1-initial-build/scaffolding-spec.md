@@ -32,11 +32,18 @@ Setup the project foundation before the implementor loop starts. Everything here
     "verify": "bun run format:check && bun run lint && bun run typecheck && bun run test"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^3.0.53",
+    "@ai-sdk/openai": "^3.0.39",
+    "@litko/yara-x": "^0.5.0",
+    "ai": "^6.0.106",
     "c12": "^3.3.3",
     "citty": "^0.2.1",
     "consola": "^3.4.2",
     "gray-matter": "^4.0.3",
     "pathe": "^2.0.3",
+    "tree-sitter-bash": "^0.25.1",
+    "tree-sitter-python": "^0.25.0",
+    "web-tree-sitter": "^0.26.6",
     "yaml": "^2.8.2",
     "zod": "^4.3.6"
   },
@@ -57,11 +64,11 @@ Setup the project foundation before the implementor loop starts. Everything here
 
 | Package | Purpose | Why This Version |
 |---|---|---|
-| `@litko/yara-x` | YARA-X rule engine via NAPI-RS | **Deferred to Phase 1C.** Only maintained yara-x Node binding. |
-| `tree-sitter` | AST parsing engine | **Deferred to Phase 3A.** Native bindings fail on Node 23 (C++20 req). Investigate WASM alternative or pin Node version. |
-| `tree-sitter-python` / `tree-sitter-bash` | Grammars for parsed skill content | **Deferred to Phase 3A.** Must match tree-sitter peer dep. |
+| `@litko/yara-x` | YARA-X rule engine via NAPI-RS | Ships prebuilt binaries, no compilation. Node >= 20. |
+| `web-tree-sitter` | AST parsing engine (WASM) | Replaces native `tree-sitter` which is abandoned. v0.26.6, works in Bun. |
+| `tree-sitter-python` / `tree-sitter-bash` | Grammar WASM files for web-tree-sitter | Ship `.wasm` files used by `web-tree-sitter`. Native postinstalls blocked (irrelevant). |
 | `gray-matter` | YAML frontmatter parsing from SKILL.md | Unmaintained but stable. If issues arise, replace with manual `yaml` + regex split. |
-| `ai` + `@ai-sdk/openai` + `@ai-sdk/anthropic` | Vercel AI SDK for LLM analyzer | **Deferred to Phase 4A.** v6.x is current. `generateObject()` with Zod schemas for structured output. |
+| `ai` + `@ai-sdk/openai` + `@ai-sdk/anthropic` | Vercel AI SDK for LLM analyzer | Pure JS, no native deps. Zod peer dep supports v4. |
 | `zod` | Runtime validation, LLM structured output schemas | v4.x is current stable. Breaking changes from v3 — do NOT use v3 patterns. |
 | `file-type` | NOT included yet. Add in Phase 2 Stage 2B when file magic detection is needed. | v21.x is ESM-only, which is fine. |
 | `c12` + `citty` + `consola` + `pathe` | CLI framework stack (from ccs-cloner) | Same versions as ccs-cloner. |

@@ -37,11 +37,25 @@ tree-sitter integration with Python and Bash grammars. AST parsing of Python sou
 | (new) | `src/analysis/parser/tree-sitter-setup.ts` | — | tree-sitter initialization, grammar loading |
 
 ### Library Setup
-- `tree-sitter` — Native Node bindings (requires node-gyp/C compiler). Faster than WASM.
-- `tree-sitter-python` — Python grammar for tree-sitter.
-- `tree-sitter-bash` — Bash grammar for tree-sitter.
+- `web-tree-sitter` (v0.26.6) — WASM-based tree-sitter. Already installed. Works in Bun (confirmed). The native `tree-sitter` npm is abandoned — do NOT use it.
+- `tree-sitter-python` — Ships `tree-sitter-python.wasm` file. Already installed.
+- `tree-sitter-bash` — Ships `tree-sitter-bash.wasm` file. Already installed.
 
-All three are npm packages. Install: `bun add tree-sitter tree-sitter-python tree-sitter-bash`
+**Initialization pattern** (async, must happen once at startup):
+```typescript
+import Parser, { Language } from "web-tree-sitter";
+
+await Parser.init();
+const parser = new Parser();
+const pythonLang = await Language.load(
+  "node_modules/tree-sitter-python/tree-sitter-python.wasm"
+);
+parser.setLanguage(pythonLang);
+const tree = parser.parse(sourceCode);
+// IMPORTANT: call tree.delete() and parser.delete() when done (manual WASM memory cleanup)
+```
+
+**Key differences from native tree-sitter:** Async init (`await Parser.init()`), async grammar loading (`Language.load()`), manual memory management (`tree.delete()`, `parser.delete()`). Parsing and query APIs are identical to native.
 
 ### AST Mapping: Python ast → tree-sitter
 

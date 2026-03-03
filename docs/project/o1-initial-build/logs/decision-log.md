@@ -18,11 +18,11 @@ generateObject() with Zod schemas. Replaces LiteLLM. Covers OpenAI, Anthropic, O
 ## D-006: Zod v4
 Breaking changes from v3. Do not port Zod v3 patterns from ccs-cloner.
 
-## D-007: Deferred heavy dependencies
-tree-sitter (native bindings fail on Node 23 — C++20 requirement), @litko/yara-x, and Vercel AI SDK are NOT in the initial package.json. They get added when their phases need them:
-- @litko/yara-x → Phase 1C (rule system)
-- tree-sitter + grammars → Phase 3A (investigate WASM alternative `web-tree-sitter` if native bindings remain broken)
-- ai + @ai-sdk/* → Phase 4A (LLM analyzer)
+## D-007: web-tree-sitter (WASM) instead of native tree-sitter
+Native `tree-sitter` npm (v0.25.0) is effectively abandoned — Node 23 C++20 fix merged on GitHub but never published to npm. Use `web-tree-sitter` (v0.26.6, WASM-based) instead. Confirmed working in Bun. Grammar .wasm files ship with `tree-sitter-python` and `tree-sitter-bash` npm packages. Key differences from native: async init (`await Parser.init()`), async grammar loading (`Language.load()`), manual memory cleanup (`tree.delete()`). Parsing/query APIs are identical. Performance difference negligible for single-file parsing.
 
-## D-008: Biome 2.4.4 config schema
+## D-008: All dependencies installed at scaffold time
+All deps are in the initial package.json — no deferred installation. @litko/yara-x ships prebuilt NAPI-RS binaries (no compilation). Vercel AI SDK is pure JS. web-tree-sitter is WASM. Grammar packages have blocked native postinstalls (irrelevant — we only use the .wasm files).
+
+## D-009: Biome 2.4.4 config schema
 Biome 2.4.4 removed `organizeImports` top-level key (now `assist.actions.source.organizeImports`) and `files.ignore` (now `files.includes` with negation patterns). Upstream data files in src/data/ excluded via `!src/data/**`.

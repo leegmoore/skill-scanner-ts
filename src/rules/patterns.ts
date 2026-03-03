@@ -1,6 +1,30 @@
-import { NotImplementedError } from "../errors/index.js";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+
+import { resolve } from "pathe";
+import yaml from "yaml";
+
 import { SkillScannerConstants } from "../config/constants.js";
 import type { Severity, ThreatCategory } from "../types/models.js";
+
+const CHAR_CLASS_REGEX = /\[[^\]]*\]/g;
+
+function asRecord(value: unknown): Record<string, unknown> {
+	if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+		return value as Record<string, unknown>;
+	}
+	return {};
+}
+
+function asString(value: unknown, fallback = ""): string {
+	return typeof value === "string" ? value : fallback;
+}
+
+function asStringArray(value: unknown): string[] {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	return value.filter((item): item is string => typeof item === "string");
+}
 
 export interface RuleMatch {
 	lineNumber: number;
@@ -44,14 +68,91 @@ export class SecurityRule {
 		this.remediation = ruleData.remediation ?? "";
 		this.compiledPatterns = [];
 		this.compiledExcludePatterns = [];
+
+		for (const pattern of this.patterns) {
+			try {
+				this.compiledPatterns.push(new RegExp(pattern));
+			} catch {}
+		}
+
+		for (const pattern of this.excludePatterns) {
+			try {
+				this.compiledExcludePatterns.push(new RegExp(pattern));
+			} catch {}
+		}
 	}
 
-	public matchesFileType(_fileType: string): boolean {
-		throw new NotImplementedError("SecurityRule.matchesFileType");
+	public matchesFileType(fileType: string): boolean {
+		if (this.fileTypes.length === 0) {
+			return true;
+		}
+		return this.fileTypes.includes(fileType);
 	}
 
-	public scanContent(_content: string, _filePath: string | null = null): RuleMatch[] {
-		throw new NotImplementedError("SecurityRule.scanContent");
+	public scanContent(content: string, filePath: string | null = null): RuleMatch[] {
+		const matches: RuleMatch[] = [];
+		const lines = content.split("\n");
+
+		for (const [index, line] of lines.entries()) {
+			let isExcluded = false;
+			for (const excludePattern of this.compiledExcludePatterns) {
+				if (excludePattern.test(line)) {
+					isExcluded = true;
+					break;
+				}
+			}
+			if (isExcluded) {
+				continue;
+			}
+
+			for (const pattern of this.compiledPatterns) {
+				const lineMatch = pattern.exec(line);
+				if (lineMatch === null) {
+					continue;
+				}
+				matches.push({
+					lineNumber: index + 1,
+					lineContent: line.trim(),
+					matchedPattern: pattern.source,
+					matchedText: lineMatch[0],
+					filePath,
+				});
+			}
+		}
+
+		for (const pattern of this.compiledPatterns) {
+			const stripped = pattern.source.replace(CHAR_CLASS_REGEX, "");
+			if (!stripped.includes("\\n")) {
+				continue;
+			}
+
+			for (const match of content.matchAll(new RegExp(pattern.source, "g"))) {
+				const matchedText = match[0] ?? "";
+				let isExcluded = false;
+				for (const excludePattern of this.compiledExcludePatterns) {
+					if (excludePattern.test(matchedText)) {
+						isExcluded = true;
+						break;
+					}
+				}
+				if (isExcluded) {
+					continue;
+				}
+
+				const offset = match.index ?? 0;
+				const lineNumber = content.slice(0, offset).split("\n").length;
+				const lineContent = lines[lineNumber - 1]?.trim() ?? "";
+				matches.push({
+					lineNumber,
+					lineContent,
+					matchedPattern: pattern.source,
+					matchedText: matchedText.slice(0, 200),
+					filePath,
+				});
+			}
+		}
+
+		return matches;
 	}
 }
 
@@ -73,18 +174,68 @@ export class RuleLoader {
 	}
 
 	public loadRules(): SecurityRule[] {
-		throw new NotImplementedError("RuleLoader.loadRules");
+		const rulesPath = resolve(this.rulesFile);
+		let rulesData: unknown[] = [];
+
+		if (statSync(rulesPath).isDirectory()) {
+			const yamlFiles = readdirSync(rulesPath)
+				.filter((fileName) => fileName.endsWith(".yaml"))
+				.sort((a, b) => a.localeCompare(b));
+			if (yamlFiles.length === 0) {
+				throw new Error(`No .yaml rule files found in ${rulesPath}`);
+			}
+			for (const yamlFile of yamlFiles) {
+				const parsed = yaml.parse(readFileSync(resolve(rulesPath, yamlFile), "utf-8"));
+				if (!Array.isArray(parsed)) {
+					throw new Error(`Failed to load rules from ${yamlFile}: expected a YAML list of rule objects`);
+				}
+				rulesData = [...rulesData, ...parsed];
+			}
+		} else {
+			const parsed = yaml.parse(readFileSync(rulesPath, "utf-8"));
+			if (!Array.isArray(parsed)) {
+				throw new Error(`Failed to load rules from ${rulesPath}: expected a YAML list of rule objects`);
+			}
+			rulesData = parsed;
+		}
+
+		this.rules = [];
+		this.rulesById = new Map();
+		this.rulesByCategory = new Map();
+
+		for (const ruleData of rulesData) {
+			const raw = asRecord(ruleData);
+			try {
+				const rule = new SecurityRule({
+					id: asString(raw.id),
+					category: asString(raw.category) as ThreatCategory,
+					severity: asString(raw.severity) as Severity,
+					patterns: asStringArray(raw.patterns),
+					excludePatterns: asStringArray(raw.exclude_patterns),
+					fileTypes: asStringArray(raw.file_types),
+					description: asString(raw.description),
+					remediation: asString(raw.remediation),
+				});
+				this.rules.push(rule);
+				this.rulesById.set(rule.id, rule);
+				const byCategory = this.rulesByCategory.get(rule.category) ?? [];
+				byCategory.push(rule);
+				this.rulesByCategory.set(rule.category, byCategory);
+			} catch {}
+		}
+
+		return this.rules;
 	}
 
-	public getRule(_ruleId: string): SecurityRule | null {
-		throw new NotImplementedError("RuleLoader.getRule");
+	public getRule(ruleId: string): SecurityRule | null {
+		return this.rulesById.get(ruleId) ?? null;
 	}
 
-	public getRulesForFileType(_fileType: string): SecurityRule[] {
-		throw new NotImplementedError("RuleLoader.getRulesForFileType");
+	public getRulesForFileType(fileType: string): SecurityRule[] {
+		return this.rules.filter((rule) => rule.matchesFileType(fileType));
 	}
 
-	public getRulesForCategory(_category: ThreatCategory): SecurityRule[] {
-		throw new NotImplementedError("RuleLoader.getRulesForCategory");
+	public getRulesForCategory(category: ThreatCategory): SecurityRule[] {
+		return this.rulesByCategory.get(category) ?? [];
 	}
 }

@@ -1,8 +1,6 @@
 import { dirname, resolve } from "pathe";
 import { fileURLToPath } from "node:url";
 
-import { NotImplementedError } from "../errors/index.js";
-
 const currentPath = fileURLToPath(import.meta.url);
 const currentDirectory = dirname(currentPath);
 
@@ -21,14 +19,14 @@ export class SkillScannerConstants {
 	public static readonly DEFAULT_LLM_TEMPERATURE = 0;
 
 	public static getPromptsPath(): string {
-		throw new NotImplementedError("SkillScannerConstants.getPromptsPath");
+		return SkillScannerConstants.PROMPTS_DIR;
 	}
 
 	public static getDataPath(): string {
-		throw new NotImplementedError("SkillScannerConstants.getDataPath");
+		return SkillScannerConstants.DATA_DIR;
 	}
 
 	public static getYaraRulesPath(): string {
-		throw new NotImplementedError("SkillScannerConstants.getYaraRulesPath");
+		return SkillScannerConstants.YARA_RULES_DIR;
 	}
 }

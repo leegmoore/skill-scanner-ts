@@ -27,29 +27,29 @@
 - [x] (Turn 8) Stage 1C tests: ported Stage-1C-safe policy-knob coverage to `test/policy/policy-knobs.test.ts` (policy-only knob assertions; no scanner integration)
 - [x] (Turn 8) Stage 1C tests: ported taxonomy/threat customization slices to `test/threats/taxonomy-customization.test.ts` (custom taxonomy formats, threat mapping override, framework mapping linkage)
 - [x] (Turn 8) Stage 1C tests gate run: `bun run verify` reaches `test` with expected stub failures only in unimplemented Stage 1C modules (`ScanPolicy`, `RuleRegistry`/`PackLoader`, `YaraScanner`)
+- [x] (Turn 9) Stage 1C implementation: completed `ScanPolicy` in `src/policy/scan-policy.ts` (default/preset loading, YAML merge/serialization, severity overrides, lazy compiled regex helpers, dict conversion parity)
+- [x] (Turn 9) Stage 1C implementation: completed `RuleRegistry` + `PackLoader` in `src/rules/rule-registry.ts` (pack manifest parsing, collision detection, pack discovery, registry build)
+- [x] (Turn 9) Stage 1C implementation: completed `YaraScanner` in `src/rules/yara-scanner.ts` using `@litko/yara-x` (`create` + `addRuleFile`), text scan + binary fallback, and loaded-rules helper
+- [x] (Turn 9) Stage 1C implementation: completed `SecurityRule` + `RuleLoader` in `src/rules/patterns.ts`, plus `src/policy/{yara-modes,presets}.ts` and `src/config/constants.ts` helpers
+- [x] (Turn 9) Verification gate run: `bun run verify` passes with all tests green (220 tests)
 
 ## In Progress
-- Stage 1C implementation: begin filling `ScanPolicy`, `RuleRegistry`/`PackLoader`, and `YaraScanner` stubs to drive new tests green
+- Stage 1C follow-up: check whether any remaining Python test files for `patterns`/`yara_modes` need explicit TS test ports before moving into Phase 2
 
 ## Up Next
-- [ ] Stage 1C implementation: implement `ScanPolicy` YAML loading, deep merge, dict conversion, preset wiring, and helper caches
-- [ ] Stage 1C implementation: implement `RuleRegistry` + `PackLoader` register/discovery/registry build behavior
-- [ ] Stage 1C implementation: implement `YaraScanner` rule loading, `scanContent`, `scanFile`, and binary fallback behavior using `@litko/yara-x`
-- [ ] Stage 1C implementation: implement `SecurityRule`/`RuleLoader` (`src/rules/patterns.ts`) and add/port dedicated pattern-rule tests if needed
+- [ ] Stage 1C coverage follow-up: add/port dedicated tests for `src/rules/patterns.ts` and `src/policy/yara-modes.ts` if required by the remaining mapped Python suites
+- [ ] Start next phase handoff: prepare Stage 2 skeleton work once orchestrator confirms Phase 1C is accepted
 
 ## Notes to Self
-- Stage 1C tests sub-phase is now complete for remaining mapped files: new tests added in `test/rules/yara-scanner.test.ts`, `test/policy/policy-knobs.test.ts`, and `test/threats/taxonomy-customization.test.ts`.
-- `test/threats/taxonomy-customization.test.ts` currently passes against existing Stage 1A customization hooks (`reloadTaxonomy`, `configureThreatMappings`).
-- `ScanPolicy`, `RuleRegistry`/`PackLoader`, and `YaraScanner` stubs are now the dominant failing surfaces; expected until Stage 1C implementation starts.
-- Added YARA binary fixture coverage (ELF/PE/Mach-O/shebang) and false-positive regression cases to mirror Python parity file.
+- Stage 1C implementation is now complete for all currently scaffolded modules under `src/policy` and `src/rules`; no `NotImplementedError` stubs remain there.
+- `@litko/yara-x` integration uses `create()` + `addRuleFile(...)` over the 14 upstream `.yara` files in `src/data/packs/core/yara`; all scanner parity tests pass.
+- `test/rules/yara-scanner.test.ts` is the runtime hotspot (~60s) because each test constructs a new scanner and recompiles rules; functionally correct but expensive.
 - `biome lint` still reports static-only class warnings for `SkillScannerConstants` and `ThreatMapping`, but they are warnings only and do not fail `verify`.
-- New Stage 1C test files added this turn: `test/rules/yara-scanner.test.ts`, `test/policy/policy-knobs.test.ts`, and `test/threats/taxonomy-customization.test.ts`.
-- Verification status this turn: `bun run verify` fails at `bun run test` with 73 expected failures from unimplemented stubs (`ScanPolicy.*`, `RuleRegistry`/`PackLoader`, `YaraScanner.scanContent/scanFile`); non-stub suites continue passing.
-- `bun run lint` and `bun run typecheck` both pass (aside from existing static-only-class warnings).
+- Verification status this turn: `bun run verify` passes fully (format, lint, typecheck, test).
 - Commit is still blocked in this sandbox: `git add -A && git commit` fails with `Unable to create '.git/index.lock': Operation not permitted`.
 
 ## Next Turn Goal
-Start Stage 1C implementation by making `ScanPolicy` fully functional (default/presets/YAML/deep merge/serialization/helpers), then run `bun run verify` and confirm the remaining failures are constrained to rule-registry and YARA scanner stubs.
+Confirm whether additional Stage 1C Python tests (patterns/yara-modes specific) must be ported; if not, begin the next phase with Stage 2 skeleton implementation.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

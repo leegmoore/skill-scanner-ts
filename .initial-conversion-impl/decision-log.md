@@ -38,3 +38,6 @@ Dropped `pdf-parse`. The Python code uses `pdfid` which just scans for `/JavaScr
 
 ## D-013: Biome 2.4.4 config schema
 Biome 2.4.4 removed `organizeImports` top-level key (now `assist.actions.source.organizeImports`) and `files.ignore` (now `files.includes` with negation patterns). Upstream data files in src/data/ excluded via `!src/data/**`.
+
+## D-014: YARA loader uses `create().addRuleFile(...)` (no namespace compiler API)
+`@litko/yara-x` does not expose Python-style compiler namespaces (`new_namespace`/`add_source`/`build`) in its JS API. The TS port compiles core rules by creating a scanner with `create()` and loading each `.yara` file via `addRuleFile(...)`, then scanning with `scan(Buffer)`. This preserves rule behavior and passes the full true-positive/false-positive parity suite while keeping implementation aligned to available library primitives.

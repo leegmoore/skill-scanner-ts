@@ -1,5 +1,3 @@
-import { NotImplementedError } from "../errors/index.js";
-
 export const yaraModeValues = ["strict", "balanced", "permissive", "custom"] as const;
 
 export type YaraMode = (typeof yaraModeValues)[number];
@@ -115,32 +113,128 @@ export class YaraModeConfig {
 	}
 
 	public static strict(): YaraModeConfig {
-		throw new NotImplementedError("YaraModeConfig.strict");
+		return new YaraModeConfig({
+			mode: "strict",
+			description: "Maximum security - flags more potential threats",
+			unicodeSteg: new UnicodeStegConfig({
+				zerowidthThresholdWithDecode: 20,
+				zerowidthThresholdAlone: 100,
+			}),
+			credentialHarvesting: new CredentialHarvestingConfig({
+				filterPlaceholderPatterns: false,
+			}),
+			toolChaining: new ToolChainingConfig({
+				filterApiDocumentation: false,
+				filterGenericHttpVerbs: false,
+			}),
+		});
 	}
 
 	public static balanced(): YaraModeConfig {
-		throw new NotImplementedError("YaraModeConfig.balanced");
+		return new YaraModeConfig({
+			mode: "balanced",
+			description: "Balanced detection - default mode",
+			unicodeSteg: new UnicodeStegConfig({
+				zerowidthThresholdWithDecode: 50,
+				zerowidthThresholdAlone: 200,
+			}),
+			credentialHarvesting: new CredentialHarvestingConfig({
+				filterPlaceholderPatterns: true,
+			}),
+			toolChaining: new ToolChainingConfig({
+				filterApiDocumentation: true,
+				filterGenericHttpVerbs: true,
+				filterEmailFieldMentions: true,
+			}),
+		});
 	}
 
 	public static permissive(): YaraModeConfig {
-		throw new NotImplementedError("YaraModeConfig.permissive");
+		return new YaraModeConfig({
+			mode: "permissive",
+			description: "Minimal false positives - may miss some threats",
+			unicodeSteg: new UnicodeStegConfig({
+				zerowidthThresholdWithDecode: 100,
+				zerowidthThresholdAlone: 500,
+				detectLineSeparators: false,
+			}),
+			credentialHarvesting: new CredentialHarvestingConfig({
+				filterPlaceholderPatterns: true,
+			}),
+			toolChaining: new ToolChainingConfig({
+				filterApiDocumentation: true,
+				filterGenericHttpVerbs: true,
+				filterEmailFieldMentions: true,
+			}),
+			disabledRules: new Set(["capability_inflation_generic", "indirect_prompt_injection_generic"]),
+		});
 	}
 
-	public static custom(_options: Partial<YaraModeConfigOptions> = {}): YaraModeConfig {
-		throw new NotImplementedError("YaraModeConfig.custom");
+	public static custom(options: Partial<YaraModeConfigOptions> = {}): YaraModeConfig {
+		return new YaraModeConfig({
+			mode: "custom",
+			description: "Custom user-defined configuration",
+			unicodeSteg: options.unicodeSteg ?? new UnicodeStegConfig(),
+			credentialHarvesting: options.credentialHarvesting ?? new CredentialHarvestingConfig(),
+			toolChaining: options.toolChaining ?? new ToolChainingConfig(),
+			enabledRules: options.enabledRules ?? new Set(),
+			disabledRules: options.disabledRules ?? new Set(),
+		});
 	}
 
-	public static fromModeName(_modeName: string): YaraModeConfig {
-		throw new NotImplementedError("YaraModeConfig.fromModeName");
+	public static fromModeName(modeName: string): YaraModeConfig {
+		const mode = modeName.toLowerCase();
+		if (mode === "strict") {
+			return YaraModeConfig.strict();
+		}
+		if (mode === "balanced") {
+			return YaraModeConfig.balanced();
+		}
+		if (mode === "permissive") {
+			return YaraModeConfig.permissive();
+		}
+		throw new Error("Unknown mode: use strict, balanced, permissive, or custom");
 	}
 
-	public isRuleEnabled(_ruleName: string): boolean {
-		throw new NotImplementedError("YaraModeConfig.isRuleEnabled");
+	public isRuleEnabled(ruleName: string): boolean {
+		if (this.enabledRules.size > 0 && !this.enabledRules.has(ruleName)) {
+			return false;
+		}
+		return !this.disabledRules.has(ruleName);
 	}
 
 	public toDict(): Record<string, unknown> {
-		throw new NotImplementedError("YaraModeConfig.toDict");
+		return {
+			mode: this.mode,
+			description: this.description,
+			unicode_steg: {
+				zerowidth_threshold_with_decode: this.unicodeSteg.zerowidthThresholdWithDecode,
+				zerowidth_threshold_alone: this.unicodeSteg.zerowidthThresholdAlone,
+				detect_rtl_override: this.unicodeSteg.detectRtlOverride,
+				detect_ltl_override: this.unicodeSteg.detectLtlOverride,
+				detect_line_separators: this.unicodeSteg.detectLineSeparators,
+				detect_unicode_tags: this.unicodeSteg.detectUnicodeTags,
+				detect_variation_selectors: this.unicodeSteg.detectVariationSelectors,
+			},
+			credential_harvesting: {
+				filter_placeholder_patterns: this.credentialHarvesting.filterPlaceholderPatterns,
+				detect_ai_api_keys: this.credentialHarvesting.detectAiApiKeys,
+				detect_aws_keys: this.credentialHarvesting.detectAwsKeys,
+				detect_ssh_keys: this.credentialHarvesting.detectSshKeys,
+				detect_env_exfiltration: this.credentialHarvesting.detectEnvExfiltration,
+			},
+			tool_chaining: {
+				filter_api_documentation: this.toolChaining.filterApiDocumentation,
+				filter_generic_http_verbs: this.toolChaining.filterGenericHttpVerbs,
+				filter_email_field_mentions: this.toolChaining.filterEmailFieldMentions,
+				detect_read_send: this.toolChaining.detectReadSend,
+				detect_collect_exfil: this.toolChaining.detectCollectExfil,
+				detect_env_network: this.toolChaining.detectEnvNetwork,
+			},
+			enabled_rules: [...this.enabledRules],
+			disabled_rules: [...this.disabledRules],
+		};
 	}
 }
 
-export const DEFAULT_YARA_MODE = new YaraModeConfig();
+export const DEFAULT_YARA_MODE = YaraModeConfig.balanced();

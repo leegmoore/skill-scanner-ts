@@ -29,6 +29,33 @@ export {
 	ValidationResult,
 	validationErrorCodeValues,
 } from "./core/validator.js";
+export { BaseAnalyzer } from "./core/analyzers/base.js";
+
+export {
+	loadPresetPolicy,
+	listPresetPolicies,
+} from "./policy/presets.js";
+export { ScanPolicy } from "./policy/scan-policy.js";
+export {
+	CredentialHarvestingConfig,
+	DEFAULT_YARA_MODE,
+	ToolChainingConfig,
+	UnicodeStegConfig,
+	YaraModeConfig,
+	yaraModeValues,
+} from "./policy/yara-modes.js";
+
+export {
+	RuleLoader,
+	SecurityRule,
+} from "./rules/patterns.js";
+export {
+	PackLoader,
+	RuleDefinition,
+	RulePack,
+	RuleRegistry,
+} from "./rules/rule-registry.js";
+export { YaraScanner } from "./rules/yara-scanner.js";
 
 export {
 	AITECH_FRAMEWORK_MAPPINGS,
@@ -94,5 +121,45 @@ export type {
 	SkillScannerConfig,
 	ThreatCategory,
 } from "./types/index.js";
+
+export type {
+	RuleLoaderOptions,
+	RuleMatch,
+	SecurityRuleData,
+} from "./rules/patterns.js";
+export type {
+	DiscoverPacksOptions,
+	RuleDefinitionOptions,
+	RulePackOptions,
+} from "./rules/rule-registry.js";
+export type {
+	YaraRuleMatch,
+	YaraRuleMetadata,
+	YaraScannerOptions,
+	YaraStringMatch,
+} from "./rules/yara-scanner.js";
+export type {
+	CredentialHarvestingConfigOptions,
+	ToolChainingConfigOptions,
+	UnicodeStegConfigOptions,
+	YaraModeConfigOptions,
+} from "./policy/yara-modes.js";
+export type {
+	AnalyzersPolicy,
+	AnalysisThresholdsPolicy,
+	CommandSafetyPolicy,
+	CredentialPolicy,
+	FileClassificationPolicy,
+	FileLimitsPolicy,
+	FindingOutputPolicy,
+	HiddenFilePolicy,
+	LlmAnalysisPolicy,
+	PipelinePolicy,
+	RuleScopingPolicy,
+	SeverityOverride,
+	SensitiveFilesPolicy,
+	ScanPolicyOptions,
+} from "./policy/scan-policy.js";
+export type { YaraMode } from "./policy/yara-modes.js";
 
 export type { ValidationError } from "./core/validator.js";

@@ -17,27 +17,28 @@
 - [x] (Turn 5) Stage 1B implementation: completed `SkillLoader` parsing/discovery/reference extraction and `StructuralValidator`/`ValidationResult` behavior with parity convenience functions
 - [x] (Turn 5) Stage 1B implementation support: completed `src/types/skill.ts` behavior (`shortDescription`, content helpers, script/markdown selectors) and `src/utils/file-utils.ts` file type/read helpers
 - [x] (Turn 5) Verification gate run: `bun run verify` passes with all tests green (138 tests)
+- [x] (Turn 6) Stage 1C skeleton: added policy/rules/analyzer scaffolding with compile-safe stubs in `src/policy/{scan-policy,yara-modes,presets}.ts`, `src/rules/{patterns,yara-scanner,rule-registry}.ts`, and `src/core/analyzers/base.ts`
+- [x] (Turn 6) Stage 1C skeleton exports: wired new Stage 1C SDK exports/types in `src/index.ts`
+- [x] (Turn 6) Verification gate run: `bun run verify` passes with all tests green (138 tests)
 
 ## In Progress
-- Stage 1C skeleton: add `ScanPolicy`, `SecurityRule`, `YaraScanner`, `RuleRegistry`, `YARA modes`, and `BaseAnalyzer` stubs that compile
+- Stage 1C tests: port policy/rule/yara tests and ensure they compile against stubs (expected runtime failures from `NotImplementedError`)
 
 ## Up Next
-- [ ] Stage 1C skeleton: ScanPolicy, SecurityRule, YaraScanner, RuleRegistry, YARA modes, BaseAnalyzer
 - [ ] Stage 1C tests: port test_scan_policy.py, test_rule_registry.py, test_yara_true_positives.py, test_policy_knobs.py, test_taxonomy_customization.py
 - [ ] Stage 1C implementation: fill in policy/rule stubs
 
 ## Notes to Self
-- Stage 1B is now complete end-to-end: tests + implementation are in place and green.
-- `src/core/loader.ts` uses `gray-matter` with strict and lenient parsing modes, recursive file discovery with symlink/path-escape guards, `.git` exclusion, and Python-parity reference extraction patterns.
-- `src/core/validator.ts` now implements full structural/encoding/frontmatter validation and exports `ValidationErrorCode`, `ValidationResult`, `validateSkill`, and `validateSkillOrRaise`.
-- `test/core/loader.test.ts` and `test/core/validator.test.ts` are now the canonical Stage 1B parity tests; they currently pass.
-- `src/types/skill.ts` and `src/utils/file-utils.ts` stubs were required for Stage 1B and are now implemented.
+- Stage 1C skeleton is now in place with stubbed class/method signatures and policy subsection types; no Stage 1C runtime behavior is implemented yet.
+- `ScanPolicy` currently includes all top-level sections and helper signatures (`default`, `fromPreset`, `fromYaml`, `toYaml`, `_deepMerge`, etc.) but these methods intentionally throw `NotImplementedError`.
+- `YaraModeConfig`, `SecurityRule`/`RuleLoader`, `YaraScanner`, `RuleRegistry`/`PackLoader`, and `BaseAnalyzer` are all scaffolded and exported for next-turn test porting.
+- `src/index.ts` now exports the new Stage 1C modules and associated option/result types so test imports can target SDK entrypoints.
 - `biome lint` still reports static-only class warnings for `SkillScannerConstants` and `ThreatMapping`, but they are warnings only and do not fail `verify`.
 - Verification status this turn: `bun run verify` passes (`format:check`, `lint`, `typecheck`, and `test`; 138 tests passing).
 - Commit is still blocked in this sandbox: `git add -A && git commit` fails with `Unable to create '.git/index.lock': Operation not permitted`.
 
 ## Next Turn Goal
-Complete Stage 1C skeleton by adding the policy/rules/analyzer module stubs (with exports) and run `bun run typecheck`.
+Start Stage 1C tests: port `test_scan_policy.py` and `test_rule_registry.py` first (compile + run), keeping assertions behavioral and letting stubs fail at runtime.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

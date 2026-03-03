@@ -8,6 +8,3 @@ dist/
 coverage/
 .research/
 skill-scanner/
-docs/project/o1-initial-build/logs/sessions/
-docs/project/o1-initial-build/logs/dry-run-prompt-*.md
-docs/project/o1-initial-build/logs/.turn-counter

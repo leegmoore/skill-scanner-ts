@@ -48,8 +48,8 @@ These are in the decision log. Do not revisit unless the implementor hits a conc
 
 - **D-001:** Vitest (not bun test)
 - **D-002:** @litko/yara-x for YARA engine
-- **D-003:** tree-sitter for AST parsing
-- **D-004:** Vercel AI SDK for LLM abstraction
+- **D-003:** web-tree-sitter (WASM) for AST parsing — native tree-sitter is abandoned
+- **D-004:** Vercel AI SDK v6 for LLM abstraction — generateText + Output.object()
 - **D-005:** Strict parity — identical finding tuple sets
 - **D-006:** Zod v4 (not v3)
 
@@ -62,34 +62,62 @@ These are in the decision log. Do not revisit unless the implementor hits a conc
 
 ## File Locations
 
-- **Phase docs:** `docs/project/o1-initial-build/phases/phase-{1..5}-*.md`
-- **Progress log:** `docs/project/o1-initial-build/logs/progress-log.md`
-- **Decision log:** `docs/project/o1-initial-build/logs/decision-log.md`
-- **Questions log:** `docs/project/o1-initial-build/logs/questions-log.md`
-- **Your supervisor log:** `docs/project/o1-initial-build/logs/supervisor-log.md`
-- **Session logs:** `docs/project/o1-initial-build/logs/sessions/`
-- **Turn counter:** `docs/project/o1-initial-build/logs/.turn-counter`
-- **Loop config:** `docs/project/o1-initial-build/loop-config.env`
+All loop infrastructure lives under `.initial-conversion-impl/`:
+
+```
+.initial-conversion-impl/
+├── run-implementor              # the executable script
+├── loop-config.env              # current phase pointer
+├── decision-log.md              # persists across ALL phases
+├── .turn-counter                # global turn number
+├── templates/
+│   ├── implementor-intro.md     # static, injected every turn
+│   ├── implementor-exit.md      # static, injected every turn
+│   └── orchestrator-seed.md     # this file (first prompt only)
+├── plans/                       # read-only reference
+│   ├── PRD.md
+│   ├── EPIC.md
+│   ├── scaffolding-spec.md
+│   ├── loop-design.md
+│   ├── run-implementor.md       # script behavior reference
+│   └── phases/
+│       ├── phase-1-foundation.md
+│       ├── phase-2-static-analysis.md
+│       ├── phase-3-behavioral-trigger.md
+│       ├── phase-4-llm-orchestrator.md
+│       └── phase-5-cli-parity.md
+├── current/                     # active phase working state
+│   ├── progress-log.md          # reset each phase
+│   ├── questions-log.md         # reset each phase
+│   ├── supervisor-log.md        # reset each phase
+│   └── sessions/                # raw codex output per turn
+└── completed/                   # archived phase logs
+    ├── phase-1/
+    ├── phase-2/
+    └── ...
+```
+
+Other key locations:
 - **Python source:** `skill-scanner/skill_scanner/`
 - **Python tests:** `skill-scanner/tests/`
 - **Reference TS project:** `../ccs-cloner/`
 
 ## The Loop Tool
 
-You have an executable script `run-implementor` that kicks off implementor turns:
+You have an executable script that kicks off implementor turns:
 
 ```bash
 # Default: 5 turns
-./docs/project/o1-initial-build/run-implementor
+./.initial-conversion-impl/run-implementor
 
 # Override turn count
-./docs/project/o1-initial-build/run-implementor --turns-override 3
+./.initial-conversion-impl/run-implementor --turns-override 3
 
 # Dry run: assemble prompt, write to file, don't run Codex
-./docs/project/o1-initial-build/run-implementor --dry-run
+./.initial-conversion-impl/run-implementor --dry-run
 ```
 
-**Before your first real batch**, run `--dry-run` and inspect the output file to verify the prompt assembles correctly. The file will be at `logs/dry-run-prompt-<timestamp>.md`.
+**Before your first real batch**, run `--dry-run` and inspect the output file to verify the prompt assembles correctly. The file will be at `.initial-conversion-impl/current/dry-run-prompt-<timestamp>.md`.
 
 Run the actual batch in the background (`run_in_background: true`) so you get notified when the batch completes. Then read the logs to do your review.
 
@@ -98,9 +126,9 @@ Run the actual batch in the background (`run_in_background: true`) so you get no
 After each batch of implementor turns:
 
 ### 1. Read the Logs
-- `progress-log.md` — What got done? Is the implementor making forward progress?
-- `questions-log.md` — Any open questions?
-- `decision-log.md` — Any new decisions to review?
+- `.initial-conversion-impl/current/progress-log.md` — What got done? Is the implementor making forward progress?
+- `.initial-conversion-impl/current/questions-log.md` — Any open questions?
+- `.initial-conversion-impl/decision-log.md` — Any new decisions to review?
 
 ### 2. Assess Trajectory
 - Are steps progressing? (check completed items vs. turn count)
@@ -119,7 +147,7 @@ After each batch of implementor turns:
 **If blocked or phase complete:** Stop the loop. Tell the human what happened and what's needed.
 
 ### 4. Update Your Log
-Append to `docs/project/o1-initial-build/logs/supervisor-log.md`:
+Append to `.initial-conversion-impl/current/supervisor-log.md`:
 - Which turns you reviewed
 - Your trajectory assessment (1 sentence)
 - Actions taken (questions answered, guardrails written, or "no corrections")
@@ -142,29 +170,36 @@ Append to `docs/project/o1-initial-build/logs/supervisor-log.md`:
 - Phase transition — human reviews before next phase starts
 - Anything you're not confident answering
 
+## Phase Transition Procedure
+
+When a phase completes:
+
+1. Move `current/progress-log.md`, `current/questions-log.md`, `current/supervisor-log.md`, and `current/sessions/` → `completed/phase-N/`
+2. Create fresh `current/progress-log.md` with the new phase's step list
+3. Create empty `current/questions-log.md` and `current/supervisor-log.md`
+4. Update `loop-config.env` PHASE_DOC to point to the next phase doc
+5. `decision-log.md` stays in place — it persists across all phases
+6. Stop and tell the human the phase is complete for review
+
 ## Starting Phase 1
 
-The project has been scaffolded. `bun run verify` passes on an empty project. The phase doc is `phase-1-foundation.md`. The implementor's first session will begin Stage 1A (core types skeleton).
+The project has been scaffolded. `bun run verify` passes. All dependencies are installed. The logs are initialized and ready.
 
-Initialize the logs:
-1. Create `docs/project/o1-initial-build/logs/progress-log.md` with the Phase 1 step list from the phase doc
-2. Create `docs/project/o1-initial-build/logs/decision-log.md` with decisions D-001 through D-006
-3. Create `docs/project/o1-initial-build/logs/questions-log.md` (empty, with format headers)
-4. Create `docs/project/o1-initial-build/logs/supervisor-log.md` (empty, with format header)
-5. Create `docs/project/o1-initial-build/logs/.turn-counter` with `0`
-6. Set `PHASE_DOC` in `loop-config.env` to `docs/project/o1-initial-build/phases/phase-1-foundation.md`
+- Phase doc: `plans/phases/phase-1-foundation.md`
+- Progress log: already populated with Phase 1 step list
+- Decision log: seeded with D-001 through D-013
+- Questions log: empty, ready
+- loop-config.env: PHASE_DOC already points to phase-1-foundation.md
 
-Then kick off the first batch: `./docs/project/o1-initial-build/run-implementor`
+Run `--dry-run` first to verify prompt assembly, then kick off the first batch.
 
 ---
 
 ## Full Phase Docs (Reference)
 
-The phase docs are listed below for your full-project awareness. During active supervision you'll focus on the current phase doc, but this gives you the complete picture.
-
-Read all phase docs now:
-- `docs/project/o1-initial-build/phases/phase-1-foundation.md`
-- `docs/project/o1-initial-build/phases/phase-2-static-analysis.md`
-- `docs/project/o1-initial-build/phases/phase-3-behavioral-trigger.md`
-- `docs/project/o1-initial-build/phases/phase-4-llm-orchestrator.md`
-- `docs/project/o1-initial-build/phases/phase-5-cli-parity.md`
+Read all phase docs now for full-project awareness:
+- `.initial-conversion-impl/plans/phases/phase-1-foundation.md`
+- `.initial-conversion-impl/plans/phases/phase-2-static-analysis.md`
+- `.initial-conversion-impl/plans/phases/phase-3-behavioral-trigger.md`
+- `.initial-conversion-impl/plans/phases/phase-4-llm-orchestrator.md`
+- `.initial-conversion-impl/plans/phases/phase-5-cli-parity.md`

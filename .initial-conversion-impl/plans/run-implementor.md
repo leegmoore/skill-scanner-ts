@@ -1,6 +1,6 @@
 # run-implementor — Script Reference
 
-The actual executable script is `run-implementor` (no extension) in this same directory. This doc describes its behavior.
+The executable script is `.initial-conversion-impl/run-implementor`. This doc describes its behavior.
 
 ---
 
@@ -8,13 +8,13 @@ The actual executable script is `run-implementor` (no extension) in this same di
 
 ```bash
 # Default: 5 turns
-./docs/project/o1-initial-build/run-implementor
+./.initial-conversion-impl/run-implementor
 
 # Override turn count
-./docs/project/o1-initial-build/run-implementor --turns-override 3
+./.initial-conversion-impl/run-implementor --turns-override 3
 
 # Dry run: assemble prompt, write to file, don't run Codex
-./docs/project/o1-initial-build/run-implementor --dry-run
+./.initial-conversion-impl/run-implementor --dry-run
 ```
 
 ---
@@ -25,10 +25,10 @@ For each turn (1 to N):
 
 1. **Assemble prompt** — Concatenate these files in order:
    - `templates/implementor-intro.md` (static)
-   - Current phase doc from `loop-config.env` PHASE_DOC setting
-   - `logs/progress-log.md`
-   - `logs/decision-log.md`
-   - `logs/questions-log.md`
+   - Current phase doc from `loop-config.env` PHASE_DOC setting (relative to `.initial-conversion-impl/`)
+   - `current/progress-log.md` (phase-scoped)
+   - `decision-log.md` (project-scoped, at `.initial-conversion-impl/` root)
+   - `current/questions-log.md` (phase-scoped)
    - `templates/implementor-exit.md` (static)
 
 2. **Run Codex** — Pipe the assembled prompt to Codex via stdin:
@@ -37,7 +37,7 @@ For each turn (1 to N):
    ```
    The trailing `-` tells Codex to read the prompt from stdin (required for large prompts that exceed shell arg limits). Exit code is captured via zsh `pipestatus[2]` (the codex process in the pipe chain).
 
-3. **Capture output** — Stream session output to `logs/sessions/NN-<timestamp>.log`
+3. **Capture output** — Stream session output to `current/sessions/NN-<timestamp>.log`
 
 4. **Handle failure** — If Codex exits non-zero, log a warning and continue to the next turn. The script does NOT use `set -e`, so one failed turn doesn't kill the batch.
 
@@ -52,7 +52,7 @@ For each turn (1 to N):
 
 ## Dry Run Mode
 
-`--dry-run` assembles the full prompt and writes it to `logs/dry-run-prompt-<timestamp>.md` without running Codex. Use this to:
+`--dry-run` assembles the full prompt and writes it to `current/dry-run-prompt-<timestamp>.md` without running Codex. Use this to:
 
 - QA the prompt before kicking off a real batch
 - Verify all template files and logs exist and concatenate correctly
@@ -65,11 +65,11 @@ The orchestrator should run `--dry-run` before the very first batch and after an
 
 ## Configuration
 
-`loop-config.env` in this directory:
+`loop-config.env` at `.initial-conversion-impl/` root:
 
 | Variable | Purpose | Changed by |
 |---|---|---|
-| `PHASE_DOC` | Path to current phase doc (relative to PROJECT_ROOT) | Orchestrator at phase transitions |
+| `PHASE_DOC` | Path to current phase doc (relative to `.initial-conversion-impl/`) | Orchestrator at phase transitions |
 | `CODEX_MODEL` | Model for implementor sessions | Human (if needed) |
 | `DEFAULT_TURNS` | Default batch size | Human (if needed) |
 | `PROJECT_ROOT` | Absolute path to project root | Set once at scaffolding |
@@ -79,6 +79,6 @@ The orchestrator should run `--dry-run` before the very first batch and after an
 ## Notes
 
 - The orchestrator calls this via `Bash` tool with `run_in_background: true` so it gets notified on completion.
-- The global turn counter persists in `logs/.turn-counter` across batches.
+- The global turn counter persists in `.initial-conversion-impl/.turn-counter` across batches.
 - Session logs are numbered within the batch (01, 02, ...) and timestamped for uniqueness.
 - Prompt is re-assembled each turn, picking up the implementor's log updates from the prior turn.

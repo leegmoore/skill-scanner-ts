@@ -14,7 +14,7 @@ If it fails, try to fix it. If you can't fix it, note the failure in your progre
 
 ### 2. Update Progress Log
 
-Edit `docs/project/o1-initial-build/logs/progress-log.md`:
+Edit `.initial-conversion-impl/current/progress-log.md`:
 
 - **Completed:** Move any finished items from "In Progress" to "Completed" with the turn number
 - **In Progress:** Update to reflect what you're currently working on (the next implementor will continue from here)
@@ -25,7 +25,7 @@ Edit `docs/project/o1-initial-build/logs/progress-log.md`:
 
 ### 3. Update Decision Log (if applicable)
 
-If you made any architectural or implementation decisions during this session, append them to `docs/project/o1-initial-build/logs/decision-log.md`:
+If you made any architectural or implementation decisions during this session, append them to `.initial-conversion-impl/decision-log.md`:
 
 - Use the next available D-NNN ID
 - Brief description of the decision and reasoning
@@ -33,7 +33,7 @@ If you made any architectural or implementation decisions during this session, a
 
 ### 4. Write Questions (if applicable)
 
-If you hit something you can't resolve — ambiguous requirements, missing information, a library that doesn't work as expected — write it in `docs/project/o1-initial-build/logs/questions-log.md`:
+If you hit something you can't resolve — ambiguous requirements, missing information, a library that doesn't work as expected — write it in `.initial-conversion-impl/current/questions-log.md`:
 
 - Use the next available Q-NNN ID
 - Be specific about what you need answered

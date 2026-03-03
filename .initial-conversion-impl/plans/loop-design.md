@@ -26,7 +26,7 @@ How the automated port loop works. Two actors, shared log files, one CLI tool.
 
 ## Shared Artifacts
 
-All logs live in `docs/project/o1-initial-build/logs/`:
+All logs live in `.initial-conversion-impl/current/ (phase-scoped) and .initial-conversion-impl/ (project-scoped):`:
 
 ### progress-log.md
 The implementor's task tracker. What's done, what's next, notes to self.
@@ -116,7 +116,7 @@ Answered Q-001 about yara-x namespaces.
 ```
 
 ### Session Logs
-Raw Codex session output. Stored in `docs/project/o1-initial-build/logs/sessions/`:
+Raw Codex session output. Stored in `.initial-conversion-impl/current/ (phase-scoped) and .initial-conversion-impl/ (project-scoped):sessions/`:
 ```
 01-<session-id>.log
 02-<session-id>.log

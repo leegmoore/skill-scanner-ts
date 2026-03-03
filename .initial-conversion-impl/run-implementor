@@ -2,24 +2,24 @@
 # run-implementor — Assembles the implementor prompt and runs N sequential Codex sessions.
 #
 # Usage:
-#   ./run-implementor                      # Default: 5 turns
-#   ./run-implementor --turns-override 3   # Override turn count
-#   ./run-implementor --dry-run            # Assemble prompt, write to file, don't run Codex
+#   ./.initial-conversion-impl/run-implementor                      # Default: 5 turns
+#   ./.initial-conversion-impl/run-implementor --turns-override 3   # Override turn count
+#   ./.initial-conversion-impl/run-implementor --dry-run            # Assemble prompt, write to file, don't run Codex
 
 set -uo pipefail
 # NOTE: No -e (errexit). We handle errors per-turn so one failed session doesn't kill the batch.
 
 # --- Resolve paths relative to this script's actual location ---
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-# This script lives at docs/project/o1-initial-build/run-implementor
-# So BUILD_DIR is the script's own directory
-BUILD_DIR="$SCRIPT_DIR"
-LOG_DIR="$BUILD_DIR/logs"
-SESSION_DIR="$LOG_DIR/sessions"
-TEMPLATE_DIR="$BUILD_DIR/templates"
+# This script lives at .initial-conversion-impl/run-implementor
+# IMPL_DIR is the root of the conversion implementation directory
+IMPL_DIR="$SCRIPT_DIR"
+TEMPLATE_DIR="$IMPL_DIR/templates"
+CURRENT_DIR="$IMPL_DIR/current"
+SESSION_DIR="$CURRENT_DIR/sessions"
 
 # Load config (provides PHASE_DOC, CODEX_MODEL, DEFAULT_TURNS, PROJECT_ROOT)
-source "$BUILD_DIR/loop-config.env"
+source "$IMPL_DIR/loop-config.env"
 
 # --- Parse args ---
 TURNS=$DEFAULT_TURNS
@@ -36,24 +36,31 @@ done
 mkdir -p "$SESSION_DIR"
 
 # --- Assemble prompt from template files with section markers ---
+# Sources:
+#   templates/implementor-intro.md        (static)
+#   plans/phases/<current phase>          (from PHASE_DOC in config)
+#   current/progress-log.md              (phase-scoped, rewritten each phase)
+#   decision-log.md                      (project-scoped, persists across phases)
+#   current/questions-log.md             (phase-scoped)
+#   templates/implementor-exit.md        (static)
 assemble_prompt() {
   cat "$TEMPLATE_DIR/implementor-intro.md"
   echo ""
   echo "<!-- === PHASE DOC === -->"
   echo ""
-  cat "$PROJECT_ROOT/$PHASE_DOC"
+  cat "$IMPL_DIR/$PHASE_DOC"
   echo ""
   echo "<!-- === PROGRESS LOG === -->"
   echo ""
-  cat "$LOG_DIR/progress-log.md"
+  cat "$CURRENT_DIR/progress-log.md"
   echo ""
   echo "<!-- === DECISION LOG === -->"
   echo ""
-  cat "$LOG_DIR/decision-log.md"
+  cat "$IMPL_DIR/decision-log.md"
   echo ""
   echo "<!-- === QUESTIONS LOG === -->"
   echo ""
-  cat "$LOG_DIR/questions-log.md"
+  cat "$CURRENT_DIR/questions-log.md"
   echo ""
   echo "<!-- === EXIT INSTRUCTIONS === -->"
   echo ""
@@ -62,7 +69,7 @@ assemble_prompt() {
 
 # --- Dry run: write assembled prompt to file and exit ---
 if $DRY_RUN; then
-  DRY_RUN_FILE="$LOG_DIR/dry-run-prompt-$(date +%s).md"
+  DRY_RUN_FILE="$CURRENT_DIR/dry-run-prompt-$(date +%s).md"
   assemble_prompt > "$DRY_RUN_FILE"
   echo "Dry run complete. Assembled prompt written to:"
   echo "  $DRY_RUN_FILE"
@@ -72,7 +79,7 @@ if $DRY_RUN; then
 fi
 
 # --- Read or init global turn counter ---
-COUNTER_FILE="$LOG_DIR/.turn-counter"
+COUNTER_FILE="$IMPL_DIR/.turn-counter"
 if [[ -f "$COUNTER_FILE" ]]; then
   GLOBAL_TURN=$(cat "$COUNTER_FILE")
 else

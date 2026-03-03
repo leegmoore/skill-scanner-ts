@@ -7,16 +7,15 @@
 - [x] (Turn 3) Stage 1A tests: ported `test_models.py` to `test/types/models.test.ts` with parity assertions for `Finding`, `ScanResult`, and `Report`
 - [x] (Turn 3) Stage 1A tests: ported `test_threats.py` to `test/threats/threat-mapping.test.ts`
 - [x] (Turn 3) Stage 1A tests: ported `test_taxonomy_validation.py` to `test/threats/taxonomy-validation.test.ts`, including LLM prompt/schema code scanning checks against taxonomy sets
+- [x] (Turn 4) Stage 1A implementation: completed `Finding`, `ScanResult`, and `Report` behavior in `src/types/models.ts` (`toDict`, filtering, severity/isSafe, report aggregation/counters)
+- [x] (Turn 4) Stage 1A implementation: ported Cisco taxonomy dictionaries + reload/validation/helper logic into `src/threats/taxonomy.ts` (including built-in initialization)
+- [x] (Turn 4) Stage 1A implementation: ported threat dictionaries + lookup/configuration/helper logic into `src/threats/threat-mapping.ts` with Python-parity key shapes (`scanner_category`, `aitech_name`, etc.)
+- [x] (Turn 4) Verification gate run: `bun run verify` passes with all tests green
 
 ## In Progress
-- Stage 1A implementation: fill in `src/types/models.ts`, `src/threats/taxonomy.ts`, and `src/threats/threat-mapping.ts` stubs to satisfy newly ported tests
+- Stage 1B skeleton: add `SkillLoader` and `StructuralValidator` class/function scaffolding with `NotImplementedError` stubs that compile
 
 ## Up Next
-- [ ] Stage 1A implementation: fill in model stubs
-- [ ] Stage 1A implementation: port Cisco taxonomy dictionaries and helper logic into `src/threats/taxonomy.ts`
-- [ ] Stage 1A implementation: port threat dictionaries and lookup helper logic into `src/threats/threat-mapping.ts`
-- [ ] Stage 1A implementation: reconcile `ThreatInfo`/mapping key shapes with Python (`scanner_category`, `aitech_name`, etc.) for parity
-- [ ] Re-run `bun run verify` after Stage 1A implementation and confirm full green gate
 - [ ] Stage 1B skeleton: SkillLoader, StructuralValidator
 - [ ] Stage 1B tests: port test_loader.py, test_strict_structure.py
 - [ ] Stage 1B implementation: fill in loader stubs
@@ -25,15 +24,14 @@
 - [ ] Stage 1C implementation: fill in policy/rule stubs
 
 ## Notes to Self
-- Kept scope to Stage 1A after initially creating out-of-scope Stage 1B/1C skeleton files; those files were deleted in this turn.
-- Threat taxonomy and threat-mapping modules are intentionally skeletal (`NotImplementedError` stubs + placeholder dictionaries) and will fail behavior tests until Stage 1A implementation.
-- `biome lint` currently reports warnings (not errors) for static-only classes and `let` values that are not yet reassigned in stubs; verify still passes.
-- Git staging/commit is blocked in this sandbox (`Operation not permitted` writing `.git/index.lock`), so changes remain uncommitted in this session.
-- Verification status this turn: `bun run format:check`, `bun run lint`, and `bun run typecheck` pass; `bun run test` fails as expected against Stage 1A stubs (58 failures across 3 new test files), and therefore `bun run verify` fails at test step.
-- `taxonomy-validation.test.ts` currently returns early (instead of pytest-style skip) when target files are absent; active file checks are against `src/data/prompts/*` and optional `src/core/analyzers/llm.ts`.
+- `src/threats/taxonomy.ts` now includes full built-in Cisco AITech/AISubtech dictionaries and parity helpers for reload, format parsing, and framework mappings.
+- `src/threats/threat-mapping.ts` now uses snake_case threat info fields for Python parity; tests rely on this exact field shape.
+- `biome lint` still reports static-only class warnings for `SkillScannerConstants` and `ThreatMapping`, but they are warnings only and do not fail `verify`.
+- Verification status this turn: `bun run verify` passes (`format:check`, `lint`, `typecheck`, and `test`; 90 tests passing).
+- Commit is still blocked in this sandbox: `git add -A && git commit` fails with `Unable to create '.git/index.lock': Operation not permitted`.
 
 ## Next Turn Goal
-Finish Stage 1A implementation for models + taxonomy + threat mapping so `test/types/models.test.ts`, `test/threats/threat-mapping.test.ts`, and `test/threats/taxonomy-validation.test.ts` pass, then get `bun run verify` green.
+Complete Stage 1B skeleton by adding `src/core/loader.ts` and `src/core/validator.ts` class/method stubs (plus exports) that compile cleanly, then run `bun run typecheck`.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

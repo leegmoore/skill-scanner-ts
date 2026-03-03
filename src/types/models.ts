@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import { NotImplementedError } from "../errors/index.js";
-
 export const severityValues = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO", "SAFE"] as const;
 
 export const SeveritySchema = z.enum(severityValues);
@@ -95,7 +93,20 @@ export class Finding {
 	}
 
 	public toDict(): Record<string, unknown> {
-		throw new NotImplementedError("Finding.toDict");
+		return {
+			id: this.id,
+			rule_id: this.ruleId,
+			category: this.category,
+			severity: this.severity,
+			title: this.title,
+			description: this.description,
+			file_path: this.filePath,
+			line_number: this.lineNumber,
+			snippet: this.snippet,
+			remediation: this.remediation,
+			analyzer: this.analyzer,
+			metadata: this.metadata,
+		};
 	}
 }
 
@@ -138,23 +149,52 @@ export class ScanResult {
 	}
 
 	public get isSafe(): boolean {
-		throw new NotImplementedError("ScanResult.isSafe");
+		return !this.findings.some((finding) => finding.severity === "CRITICAL" || finding.severity === "HIGH");
 	}
 
 	public get maxSeverity(): Severity {
-		throw new NotImplementedError("ScanResult.maxSeverity");
+		if (this.findings.length === 0) {
+			return "SAFE";
+		}
+
+		const severityOrder: Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"];
+		for (const severity of severityOrder) {
+			if (this.findings.some((finding) => finding.severity === severity)) {
+				return severity;
+			}
+		}
+
+		return "SAFE";
 	}
 
-	public getFindingsBySeverity(_severity: Severity): Finding[] {
-		throw new NotImplementedError("ScanResult.getFindingsBySeverity");
+	public getFindingsBySeverity(severity: Severity): Finding[] {
+		return this.findings.filter((finding) => finding.severity === severity);
 	}
 
-	public getFindingsByCategory(_category: ThreatCategory): Finding[] {
-		throw new NotImplementedError("ScanResult.getFindingsByCategory");
+	public getFindingsByCategory(category: ThreatCategory): Finding[] {
+		return this.findings.filter((finding) => finding.category === category);
 	}
 
 	public toDict(): Record<string, unknown> {
-		throw new NotImplementedError("ScanResult.toDict");
+		const result: Record<string, unknown> = {
+			skill_name: this.skillName,
+			skill_path: this.skillDirectory,
+			is_safe: this.isSafe,
+			max_severity: this.maxSeverity,
+			findings_count: this.findings.length,
+			findings: this.findings.map((finding) => finding.toDict()),
+			scan_duration_seconds: this.scanDurationSeconds,
+			duration_ms: Math.trunc(this.scanDurationSeconds * 1000),
+			analyzers_used: this.analyzersUsed,
+			timestamp: this.timestamp,
+			scan_metadata: this.scanMetadata ?? {},
+		};
+
+		if (this.analyzersFailed.length > 0) {
+			result.analyzers_failed = this.analyzersFailed;
+		}
+
+		return result;
 	}
 }
 
@@ -202,15 +242,65 @@ export class Report {
 		this.timestamp = options.timestamp ?? new Date().toISOString();
 	}
 
-	public addScanResult(_result: ScanResult): void {
-		throw new NotImplementedError("Report.addScanResult");
+	private incrementSeverityCounters(findings: Finding[]): void {
+		for (const finding of findings) {
+			if (finding.severity === "CRITICAL") {
+				this.criticalCount += 1;
+			} else if (finding.severity === "HIGH") {
+				this.highCount += 1;
+			} else if (finding.severity === "MEDIUM") {
+				this.mediumCount += 1;
+			} else if (finding.severity === "LOW") {
+				this.lowCount += 1;
+			} else if (finding.severity === "INFO") {
+				this.infoCount += 1;
+			}
+		}
 	}
 
-	public addCrossSkillFindings(_findings: Finding[]): void {
-		throw new NotImplementedError("Report.addCrossSkillFindings");
+	public addScanResult(result: ScanResult): void {
+		this.scanResults.push(result);
+		this.totalSkillsScanned += 1;
+		this.totalFindings += result.findings.length;
+		this.incrementSeverityCounters(result.findings);
+		if (result.isSafe) {
+			this.safeCount += 1;
+		}
+	}
+
+	public addCrossSkillFindings(findings: Finding[]): void {
+		this.crossSkillFindings.push(...findings);
+		this.totalFindings += findings.length;
+		this.incrementSeverityCounters(findings);
 	}
 
 	public toDict(): Record<string, unknown> {
-		throw new NotImplementedError("Report.toDict");
+		const result: Record<string, unknown> = {
+			summary: {
+				total_skills_scanned: this.totalSkillsScanned,
+				total_findings: this.totalFindings,
+				safe_skills: this.safeCount,
+				findings_by_severity: {
+					critical: this.criticalCount,
+					high: this.highCount,
+					medium: this.mediumCount,
+					low: this.lowCount,
+					info: this.infoCount,
+				},
+				timestamp: this.timestamp,
+			},
+			results: this.scanResults.map((scanResult) => scanResult.toDict()),
+		};
+
+		if (this.crossSkillFindings.length > 0) {
+			result.cross_skill_findings = this.crossSkillFindings.map((finding) => finding.toDict());
+		}
+
+		if (this.skillsSkipped.length > 0) {
+			const summary = result.summary as Record<string, unknown>;
+			summary.skills_skipped = this.skillsSkipped;
+		}
+
+		return result;
 	}
 }

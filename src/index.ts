@@ -19,6 +19,17 @@ export {
 	readFileSafe,
 } from "./utils/file-utils.js";
 
+export { SkillLoader, loadSkill } from "./core/loader.js";
+export {
+	SkillValidator,
+	StructuralValidator,
+	validateSkill,
+	validateSkillOrRaise,
+	ValidationErrorCode,
+	ValidationResult,
+	validationErrorCodeValues,
+} from "./core/validator.js";
+
 export {
 	AITECH_FRAMEWORK_MAPPINGS,
 	AITECH_TAXONOMY,
@@ -83,3 +94,5 @@ export type {
 	SkillScannerConfig,
 	ThreatCategory,
 } from "./types/index.js";
+
+export type { ValidationError } from "./core/validator.js";

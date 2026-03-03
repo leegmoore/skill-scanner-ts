@@ -1,4 +1,4 @@
-import { NotImplementedError } from "../errors/index.js";
+import { existsSync, readFileSync } from "node:fs";
 
 export type SkillFileType = "markdown" | "python" | "bash" | "javascript" | "typescript" | "binary" | "other";
 
@@ -26,13 +26,22 @@ export class SkillManifest {
 		this.description = options.description;
 		this.license = options.license ?? null;
 		this.compatibility = options.compatibility ?? null;
-		this.allowedTools = options.allowedTools ?? null;
+		this.allowedTools = options.allowedTools ?? [];
 		this.metadata = options.metadata ?? null;
 		this.disableModelInvocation = options.disableModelInvocation ?? false;
+
+		if (typeof this.allowedTools === "string") {
+			const parts = this.allowedTools.split(",").map((part) => part.trim());
+			this.allowedTools = parts.filter((part) => part.length > 0);
+		}
 	}
 
 	public get shortDescription(): string | null {
-		throw new NotImplementedError("SkillManifest.shortDescription");
+		if (this.metadata && typeof this.metadata === "object") {
+			const shortDescription = this.metadata["short-description"];
+			return typeof shortDescription === "string" ? shortDescription : null;
+		}
+		return null;
 	}
 }
 
@@ -66,15 +75,22 @@ export class SkillFile {
 	}
 
 	public readContent(): string {
-		throw new NotImplementedError("SkillFile.readContent");
+		if (this.content === null && existsSync(this.path)) {
+			try {
+				this.content = readFileSync(this.path, "utf-8");
+			} catch {
+				this.content = "";
+			}
+		}
+		return this.content ?? "";
 	}
 
 	public get isHidden(): boolean {
-		throw new NotImplementedError("SkillFile.isHidden");
+		return this.relativePath.split("/").some((part) => part.startsWith(".") && part !== ".");
 	}
 
 	public get isPycache(): boolean {
-		throw new NotImplementedError("SkillFile.isPycache");
+		return this.relativePath.split("/").includes("__pycache__");
 	}
 }
 
@@ -105,18 +121,24 @@ export class Skill {
 	}
 
 	public get name(): string {
-		throw new NotImplementedError("Skill.name");
+		return this.manifest.name;
 	}
 
 	public get description(): string {
-		throw new NotImplementedError("Skill.description");
+		return this.manifest.description;
 	}
 
 	public getScripts(): SkillFile[] {
-		throw new NotImplementedError("Skill.getScripts");
+		return this.files.filter(
+			(file) =>
+				file.fileType === "python" ||
+				file.fileType === "bash" ||
+				file.fileType === "javascript" ||
+				file.fileType === "typescript",
+		);
 	}
 
 	public getMarkdownFiles(): SkillFile[] {
-		throw new NotImplementedError("Skill.getMarkdownFiles");
+		return this.files.filter((file) => file.fileType === "markdown");
 	}
 }

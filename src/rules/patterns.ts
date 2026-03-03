@@ -4,7 +4,7 @@ import { resolve } from "pathe";
 import yaml from "yaml";
 
 import { SkillScannerConstants } from "../config/constants.js";
-import type { Severity, ThreatCategory } from "../types/models.js";
+import { severityValues, threatCategoryValues, type Severity, type ThreatCategory } from "../types/models.js";
 
 const CHAR_CLASS_REGEX = /\[[^\]]*\]/g;
 
@@ -24,6 +24,25 @@ function asStringArray(value: unknown): string[] {
 		return [];
 	}
 	return value.filter((item): item is string => typeof item === "string");
+}
+
+const validSeverities = new Set<string>(severityValues);
+const validThreatCategories = new Set<string>(threatCategoryValues);
+
+function parseSeverity(value: unknown): Severity {
+	const severity = asString(value);
+	if (!validSeverities.has(severity)) {
+		throw new Error(`invalid severity '${severity}'`);
+	}
+	return severity as Severity;
+}
+
+function parseThreatCategory(value: unknown): ThreatCategory {
+	const category = asString(value);
+	if (!validThreatCategories.has(category)) {
+		throw new Error(`invalid category '${category}'`);
+	}
+	return category as ThreatCategory;
 }
 
 export interface RuleMatch {
@@ -217,11 +236,12 @@ export class RuleLoader {
 
 		for (const ruleData of rulesData) {
 			const raw = asRecord(ruleData);
+			const ruleId = asString(raw.id, "unknown");
 			try {
 				const rule = new SecurityRule({
 					id: asString(raw.id),
-					category: asString(raw.category) as ThreatCategory,
-					severity: asString(raw.severity) as Severity,
+					category: parseThreatCategory(raw.category),
+					severity: parseSeverity(raw.severity),
 					patterns: asStringArray(raw.patterns),
 					excludePatterns: asStringArray(raw.exclude_patterns),
 					fileTypes: asStringArray(raw.file_types),
@@ -233,7 +253,10 @@ export class RuleLoader {
 				const byCategory = this.rulesByCategory.get(rule.category) ?? [];
 				byCategory.push(rule);
 				this.rulesByCategory.set(rule.category, byCategory);
-			} catch {}
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				console.warn(`Failed to load rule ${ruleId}: ${message}`);
+			}
 		}
 
 		return this.rules;

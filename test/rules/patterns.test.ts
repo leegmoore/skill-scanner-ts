@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { RuleLoader, SecurityRule } from "../../src/rules/patterns.js";
 
@@ -189,6 +189,56 @@ describe("RuleLoader", () => {
 			const loader = new RuleLoader({ rulesFile: tempDir });
 			expect(() => loader.loadRules()).toThrow(/Failed to load rules from/);
 		} finally {
+			rmSync(tempDir, { recursive: true, force: true });
+		}
+	});
+
+	test("skips rules with invalid severity or category and warns", () => {
+		const tempDir = createTempDir("patterns-loader-invalid-fields");
+		const rulesPath = join(tempDir, "rules.yaml");
+		writeFileSync(
+			rulesPath,
+			[
+				"- id: VALID_RULE",
+				"  category: obfuscation",
+				"  severity: LOW",
+				"  patterns:",
+				"    - eval\\\\(",
+				"  description: Good rule",
+				"- id: INVALID_SEVERITY_RULE",
+				"  category: obfuscation",
+				"  severity: NOT_A_SEVERITY",
+				"  patterns:",
+				"    - bad",
+				"  description: Bad severity",
+				"- id: INVALID_CATEGORY_RULE",
+				"  category: not_a_category",
+				"  severity: HIGH",
+				"  patterns:",
+				"    - bad",
+				"  description: Bad category",
+			].join("\n"),
+			"utf-8",
+		);
+
+		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		try {
+			const loader = new RuleLoader({ rulesFile: rulesPath });
+			const rules = loader.loadRules();
+
+			expect(rules).toHaveLength(1);
+			expect(rules[0]?.id).toBe("VALID_RULE");
+			expect(loader.getRule("VALID_RULE")?.id).toBe("VALID_RULE");
+			expect(loader.getRule("INVALID_SEVERITY_RULE")).toBeNull();
+			expect(loader.getRule("INVALID_CATEGORY_RULE")).toBeNull();
+
+			expect(warnSpy).toHaveBeenCalledTimes(2);
+			const warningMessages = warnSpy.mock.calls.map((call) => call.map((part) => String(part)).join(" "));
+			expect(warningMessages.some((message) => message.includes("INVALID_SEVERITY_RULE"))).toBe(true);
+			expect(warningMessages.some((message) => message.includes("INVALID_CATEGORY_RULE"))).toBe(true);
+		} finally {
+			warnSpy.mockRestore();
 			rmSync(tempDir, { recursive: true, force: true });
 		}
 	});

@@ -28,3 +28,37 @@
 **Decision log:** No new decisions (D-001–D-013 unchanged)
 **Actions taken:** No corrections needed
 **Decision:** Continue — kick off batch 2 for Stage 1C tests + implementation
+
+## Review: Batch 2 (Turns 7–11)
+
+**Trajectory:** Excellent — Stage 1C fully complete, YARA validation gate passed. Phase 1 is DONE.
+
+**What got done:**
+- Turn 7: Stage 1C tests — scan-policy + rule-registry tests ported, expected stub failures
+- Turn 8: Stage 1C tests — YARA true positives, policy knobs, taxonomy customization tests ported
+- Turn 9: Stage 1C implementation complete — ScanPolicy, RuleRegistry, PackLoader, YaraScanner, SecurityRule, RuleLoader, presets, yara-modes. **220 tests all green.**
+- Turn 10: Stage 1C coverage follow-up — yara-modes tests, patterns tests, parity fixes. **240 tests all green.**
+- Turn 11: Implementor started Phase 2 (Stage 2A skeleton) — StaticAnalyzer, check-pack modules. 240 tests still green.
+
+**YARA validation gate:** PASSED
+- `@litko/yara-x` installs cleanly ✅
+- All 14 upstream `.yara` files compile without error ✅
+- True positives matched correctly (unicode, credential, tool-chaining, code-exec, prompt-injection, embedded-binary) ✅
+- False positive regressions pass (Russian text, REST API docs, low zero-width, Xcode cleanup) ✅
+
+**New decisions:** D-014 (YARA loader uses `create().addRuleFile(...)` API), D-015 (BaseAnalyzer defaults to `ScanPolicy.default()`)
+
+**Q-001 answered:** `test_markdown_code_blocks.py` → defer to Phase 3 (BehavioralAnalyzer ownership)
+
+**Performance note:** YARA scanner test suite is the hotspot (~60s) — each of 37 tests creates a fresh scanner and recompiles all 14 rule files. Functionally correct but expensive. Consider a shared scanner fixture in Phase 2.
+
+**Scope note:** Implementor started Phase 2 scaffolding in turn 11 (Stage 2A skeleton). This is technically out of Phase 1 scope but is harmless — all stubs, no behavior. Recommend keeping the work and counting it as a head start.
+
+**Phase 1 summary:**
+- Stages 1A, 1B, 1C: All complete ✅
+- 240 tests across 12 test files, all green
+- `bun run verify` passes clean
+- 10 turns total (turns 2–11)
+
+**Actions taken:** Answered Q-001, updated supervisor log
+**Decision:** STOP — Phase 1 complete. Request phase transition approval from human.

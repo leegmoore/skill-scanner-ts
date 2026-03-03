@@ -41,3 +41,6 @@ Biome 2.4.4 removed `organizeImports` top-level key (now `assist.actions.source.
 
 ## D-014: YARA loader uses `create().addRuleFile(...)` (no namespace compiler API)
 `@litko/yara-x` does not expose Python-style compiler namespaces (`new_namespace`/`add_source`/`build`) in its JS API. The TS port compiles core rules by creating a scanner with `create()` and loading each `.yara` file via `addRuleFile(...)`, then scanning with `scan(Buffer)`. This preserves rule behavior and passes the full true-positive/false-positive parity suite while keeping implementation aligned to available library primitives.
+
+## D-015: BaseAnalyzer defaults to ScanPolicy.default()
+Updated `BaseAnalyzer` so the `policy` constructor argument is optional and defaults to `ScanPolicy.default()`, matching Python behavior (`policy or ScanPolicy.default()`). This keeps analyzer constructors parity-friendly and avoids repetitive policy fallback logic in each analyzer implementation.

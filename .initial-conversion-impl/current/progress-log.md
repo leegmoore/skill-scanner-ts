@@ -36,25 +36,33 @@
 - [x] (Turn 10) Stage 1C coverage follow-up: added dedicated `test/rules/patterns.test.ts` for `SecurityRule` matching/exclusion/multiline behavior and `RuleLoader` lookup/error paths
 - [x] (Turn 10) Stage 1C parity fix: updated `RuleLoader.loadRules()` in `src/rules/patterns.ts` to wrap YAML parse/read failures with Python-style `Failed to load rules from ...` errors
 - [x] (Turn 10) Verification gate run: `bun run verify` passes with all tests green (240 tests)
+- [x] (Turn 11) Stage 2A skeleton: added `StaticAnalyzer` scaffold in `src/core/analyzers/static.ts` with Python-parity constructor options, analyzer stubs, and reference-scan compatibility method aliases (`_scanReferencedFiles` / `_scan_referenced_files`)
+- [x] (Turn 11) Stage 2A skeleton: added static analyzer helper modules with compile-safe `NotImplementedError` stubs in `src/core/analyzers/static/{yara-matching,signature-matching,reference-scanner,deduplication}.ts`
+- [x] (Turn 11) Stage 2A skeleton: added extracted check-pack module scaffolds in `src/checks/{helpers,manifest,hidden-files,binary-files,file-inventory}.ts`
+- [x] (Turn 11) Stage 2A skeleton wiring: exported new analyzer/check modules in `src/index.ts`; updated `BaseAnalyzer` to default to `ScanPolicy.default()` for Python parity
+- [x] (Turn 11) Verification gate run: `bun run verify` passes with all tests green (240 tests)
 
 ## In Progress
-- Phase transition prep: awaiting orchestrator confirmation to begin Stage 2 skeleton
+- Stage 2A tests: preparing test-port pass for static analyzer coverage (`test_new_detections.py`, `test_hidden_files.py`) against newly scaffolded modules
 
 ## Up Next
-- [ ] Start Stage 2 skeleton: scaffold static analyzer/parser modules and wire exports/types for compile-only stubs
-- [ ] Port Stage 2 test skeletons so suites compile and fail only on `Not implemented` stubs
+- [ ] Port Stage 2A test skeletons into `test/core/static-analyzer*.test.ts` suites so failures are only `NotImplementedError` from Stage 2A stubs
+- [ ] Add Stage 2A fixtures required by static analyzer tests (hidden files, malformed inventory cases, markdown/script combos)
+- [ ] Resolve Stage 2A scope ambiguity for `test_markdown_code_blocks.py` (behavioral analyzer ownership) before porting that suite
 
 ## Notes to Self
 - Stage 1C implementation is now complete for all currently scaffolded modules under `src/policy` and `src/rules`; no `NotImplementedError` stubs remain there.
 - `@litko/yara-x` integration uses `create()` + `addRuleFile(...)` over the 14 upstream `.yara` files in `src/data/packs/core/yara`; all scanner parity tests pass.
 - `test/rules/yara-scanner.test.ts` is the runtime hotspot (~60s) because each test constructs a new scanner and recompiles rules; functionally correct but expensive.
-- `test_yara_modes.py` parity is now covered at the config layer; Python `StaticAnalyzer` integration assertions stay deferred until Stage 2 provides `src/core/analyzers/static.ts`.
+- Stage 2A scaffolding is now in place: `StaticAnalyzer`, split static submodules, and first check-pack modules all exist and intentionally throw `NotImplementedError`.
+- `BaseAnalyzer` now defaults `policy` to `ScanPolicy.default()` (matching Python base analyzer behavior) so future analyzers can omit explicit policy wiring.
+- `test_yara_modes.py` parity remains at the config layer; static analyzer integration assertions can now be ported on top of the Stage 2 skeleton.
 - `biome lint` still reports static-only class warnings for `SkillScannerConstants` and `ThreatMapping`, but they are warnings only and do not fail `verify`.
 - Verification status this turn: `bun run verify` passes fully (format, lint, typecheck, test).
 - Commit is still blocked in this sandbox: `git add -A && git commit` fails with `Unable to create '.git/index.lock': Operation not permitted`.
 
 ## Next Turn Goal
-Begin Stage 2 skeleton by creating analyzer/parser stubs and type wiring so `bun run typecheck` stays green before Stage 2 tests are added.
+Complete the Stage 2A tests pass: port static analyzer-focused Python tests so they compile and run, failing only on current `NotImplementedError` stubs.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

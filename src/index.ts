@@ -18,6 +18,19 @@ export {
 	isBinaryFile,
 	readFileSafe,
 } from "./utils/file-utils.js";
+export {
+	GLOB_PATTERNS,
+	GREP_PATTERNS,
+	READ_PATTERNS,
+	SKILL_NAME_PATTERN,
+	WRITE_PATTERNS,
+	generateFindingId,
+	isDocFile,
+} from "./checks/helpers.js";
+export { checkBinaryFiles } from "./checks/binary-files.js";
+export { checkFileInventory } from "./checks/file-inventory.js";
+export { checkHiddenFiles } from "./checks/hidden-files.js";
+export { checkManifest } from "./checks/manifest.js";
 
 export { SkillLoader, loadSkill } from "./core/loader.js";
 export {
@@ -30,6 +43,23 @@ export {
 	validationErrorCodeValues,
 } from "./core/validator.js";
 export { BaseAnalyzer } from "./core/analyzers/base.js";
+export { StaticAnalyzer } from "./core/analyzers/static.js";
+export {
+	applySeverityOverrides,
+	dedupeFindings,
+} from "./core/analyzers/static/deduplication.js";
+export {
+	extractReferencesFromContent,
+	scanReferencedFiles,
+} from "./core/analyzers/static/reference-scanner.js";
+export {
+	createFindingFromRuleMatch,
+	runSignatureMatching,
+} from "./core/analyzers/static/signature-matching.js";
+export {
+	createFindingsFromYaraMatch,
+	runYaraMatching,
+} from "./core/analyzers/static/yara-matching.js";
 
 export {
 	loadPresetPolicy,
@@ -161,5 +191,8 @@ export type {
 	ScanPolicyOptions,
 } from "./policy/scan-policy.js";
 export type { YaraMode } from "./policy/yara-modes.js";
+export type { StaticAnalyzerOptions } from "./core/analyzers/static.js";
+export type { ReferenceScanOptions } from "./core/analyzers/static/reference-scanner.js";
+export type { YaraMatchingOptions } from "./core/analyzers/static/yara-matching.js";
 
 export type { ValidationError } from "./core/validator.js";

@@ -24,5 +24,17 @@ Native `tree-sitter` npm (v0.25.0) is effectively abandoned — Node 23 C++20 fi
 ## D-008: All dependencies installed at scaffold time
 All deps are in the initial package.json — no deferred installation. @litko/yara-x ships prebuilt NAPI-RS binaries (no compilation). Vercel AI SDK is pure JS. web-tree-sitter is WASM. Grammar packages have blocked native postinstalls (irrelevant — we only use the .wasm files).
 
-## D-009: Biome 2.4.4 config schema
+## D-009: ollama-ai-provider-v2 (not v1)
+The original `ollama-ai-provider` is abandoned (last release Jan 2025), pinned to AI SDK v4 provider interfaces, and declares only Zod v3 as peer dep. Replaced with `ollama-ai-provider-v2` (v3.3.1) which supports AI SDK v6 and Zod v4 natively. This is the package the official AI SDK docs now recommend.
+
+## D-010: confusables for homoglyph detection
+`unicode-confusables` (v0.1.1) was dead — both versions published same day in 2020, stale Unicode data. Replaced with `confusables` (v1.1.1) — 168 lines, has `isConfusable`/`isDangerous` APIs matching the Python `confusable-homoglyphs` usage pattern. Last updated 2022 but Unicode confusables data is stable. If we outgrow it, vendor the data table (~100 lines).
+
+## D-011: gray-matter — keep for now, watch item
+Abandoned since 2021, uses outdated js-yaml v3. An `@11ty/gray-matter` fork exists but has low adoption (~1,600/week vs 4M/week). Our usage is narrow (parse SKILL.md frontmatter once). Keep for now, swap to the 11ty fork if js-yaml v3 causes issues.
+
+## D-012: pdf-parse v2 — track record concern
+v2 is a complete rewrite (Sep 2025) by same author who abandoned v1 for 6 years. Has open issues including DOMMatrix errors. Our usage is narrow (scan for /JavaScript, /JS, /OpenAction patterns in PDF headers). If pdf-parse v2 is unstable, fall back to manual PDF header byte scanning.
+
+## D-013: Biome 2.4.4 config schema
 Biome 2.4.4 removed `organizeImports` top-level key (now `assist.actions.source.organizeImports`) and `files.ignore` (now `files.includes` with negation patterns). Upstream data files in src/data/ excluded via `!src/data/**`.

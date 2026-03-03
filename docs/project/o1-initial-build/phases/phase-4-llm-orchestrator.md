@@ -42,19 +42,19 @@ Prompt building with anti-injection protections, LLM response parsing, provider 
 
 ### Library Substitution: LiteLLM → Vercel AI SDK
 
-This is the biggest divergence from the Python code. Python uses LiteLLM for 100+ provider abstraction. In TS, use Vercel AI SDK v5:
+This is the biggest divergence from the Python code. Python uses LiteLLM for 100+ provider abstraction. In TS, use Vercel AI SDK v6:
 
 ```typescript
-import { generateObject } from "ai";
+import { generateText, Output } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { anthropic } from "@ai-sdk/anthropic";
-import { ollama } from "ollama-ai-provider";  // community provider
+import { createOllama } from "ollama-ai-provider-v2";
 ```
 
 Key API mapping:
-- Python `litellm.completion(model, messages)` → `generateObject({ model, schema, prompt })`
-- The `generateObject` call with a Zod schema replaces both the LLM call AND the response parsing — the SDK handles structured output natively.
-- Provider switching is model string: `openai("gpt-4o")`, `anthropic("claude-sonnet-4-20250514")`, `ollama("llama3")`.
+- Python `litellm.completion(model, messages)` → `generateText({ model, prompt, output: Output.object({ schema }) })`
+- **Note:** `generateObject()` is deprecated in AI SDK v6. Use `generateText` with `Output.object()` instead — same structured output, unified API that also supports tool calling in the same loop.
+- Provider switching is model string: `openai("gpt-4o")`, `anthropic("claude-sonnet-4-20250514")`, `createOllama()("llama3")`.
 
 The `provider-config.ts` module maps `SkillScannerConfig.llmProvider` + `llmModel` to the appropriate AI SDK model instance.
 

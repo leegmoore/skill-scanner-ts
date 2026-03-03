@@ -1,0 +1,41 @@
+{
+	"name": "skill-scanner-ts",
+	"version": "0.1.0",
+	"description": "Security scanner for AI agent skill packages",
+	"type": "module",
+	"main": "dist/index.js",
+	"bin": {
+		"skill-scanner-ts": "./dist/cli.js"
+	},
+	"files": ["dist", "README.md"],
+	"scripts": {
+		"format": "biome format --write src test",
+		"format:check": "biome format src test",
+		"lint": "biome lint src test",
+		"check": "biome check src test",
+		"typecheck": "tsc --noEmit",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"build": "tsc",
+		"verify": "bun run format:check && bun run lint && bun run typecheck && bun run test"
+	},
+	"dependencies": {
+		"c12": "^3.3.3",
+		"citty": "^0.2.1",
+		"consola": "^3.4.2",
+		"gray-matter": "^4.0.3",
+		"pathe": "^2.0.3",
+		"yaml": "^2.8.2",
+		"zod": "^4.3.6"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.4.4",
+		"@types/node": "^22.0.0",
+		"typescript": "^5.9.3",
+		"vitest": "^4.0.18"
+	},
+	"engines": {
+		"node": ">=20.0.0"
+	},
+	"license": "Apache-2.0"
+}

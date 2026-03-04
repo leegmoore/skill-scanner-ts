@@ -253,7 +253,7 @@ export class TypeAnalyzer {
 		}
 
 		if (annotationNode.type === "string") {
-			const stripped = annotationNode.text.replace(/^['\"]|['\"]$/gu, "");
+			const stripped = annotationNode.text.replace(/^['"]|['"]$/gu, "");
 			const mappedKind = mapTypeName(stripped);
 			return new Type(mappedKind ?? TypeKind.UNKNOWN);
 		}

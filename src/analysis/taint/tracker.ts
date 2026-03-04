@@ -19,23 +19,35 @@ export class Taint {
 	}
 
 	public isTainted(): boolean {
-		throw new Error("Not implemented");
+		return this.status === TaintStatus.TAINTED;
 	}
 
-	public addLabel(_label: string): void {
-		throw new Error("Not implemented");
+	public addLabel(label: string): void {
+		this.labels.add(label);
 	}
 
-	public hasLabel(_label: string): boolean {
-		throw new Error("Not implemented");
+	public hasLabel(label: string): boolean {
+		return this.labels.has(label);
 	}
 
-	public merge(_other: Taint): Taint {
-		throw new Error("Not implemented");
+	public merge(other: Taint): Taint {
+		if (!this.isTainted() && !other.isTainted()) {
+			return new Taint({
+				status: TaintStatus.UNTAINTED,
+			});
+		}
+
+		return new Taint({
+			status: TaintStatus.TAINTED,
+			labels: new Set([...this.labels, ...other.labels]),
+		});
 	}
 
 	public copy(): Taint {
-		throw new Error("Not implemented");
+		return new Taint({
+			status: this.status,
+			labels: new Set(this.labels),
+		});
 	}
 }
 
@@ -46,24 +58,50 @@ export class ShapeEnvironment {
 		this.shapes = new Map();
 	}
 
-	public get(_varName: string): TaintShape {
-		throw new Error("Not implemented");
+	public get(varName: string): TaintShape {
+		const existing = this.shapes.get(varName);
+		if (existing !== undefined) {
+			return existing;
+		}
+
+		const created = new TaintShape();
+		this.shapes.set(varName, created);
+		return created;
 	}
 
-	public setTaint(_varName: string, _taint: Taint): void {
-		throw new Error("Not implemented");
+	public setTaint(varName: string, taint: Taint): void {
+		this.get(varName).setTaint(taint);
 	}
 
-	public getTaint(_varName: string): Taint {
-		throw new Error("Not implemented");
+	public getTaint(varName: string): Taint {
+		const shape = this.shapes.get(varName);
+		if (shape !== undefined) {
+			return shape.getTaint();
+		}
+		return new Taint({
+			status: TaintStatus.UNTAINTED,
+		});
 	}
 
 	public copy(): ShapeEnvironment {
-		throw new Error("Not implemented");
+		const newEnv = new ShapeEnvironment();
+		for (const [varName, shape] of this.shapes) {
+			newEnv.shapes.set(varName, shape.copy());
+		}
+		return newEnv;
 	}
 
-	public merge(_other: ShapeEnvironment): ShapeEnvironment {
-		throw new Error("Not implemented");
+	public merge(other: ShapeEnvironment): ShapeEnvironment {
+		const merged = new ShapeEnvironment();
+		const allVars = new Set([...this.shapes.keys(), ...other.shapes.keys()]);
+
+		for (const varName of allVars) {
+			const thisTaint = this.getTaint(varName);
+			const otherTaint = other.getTaint(varName);
+			merged.setTaint(varName, thisTaint.merge(otherTaint));
+		}
+
+		return merged;
 	}
 }
 
@@ -94,30 +132,93 @@ export class TaintShape {
 	}
 
 	public getTaint(): Taint {
-		throw new Error("Not implemented");
+		return this.scalarTaint;
 	}
 
-	public setTaint(_taint: Taint): void {
-		throw new Error("Not implemented");
+	public setTaint(taint: Taint): void {
+		this.scalarTaint = taint;
 	}
 
-	public getField(_field: string): Taint {
-		throw new Error("Not implemented");
+	public getField(field: string): Taint {
+		if (this.scalarTaint.isTainted()) {
+			return this.scalarTaint;
+		}
+
+		const fieldShape = this.fields.get(field);
+		if (fieldShape !== undefined) {
+			return fieldShape.getTaint();
+		}
+
+		return new Taint({
+			status: TaintStatus.UNTAINTED,
+		});
 	}
 
-	public setField(_field: string, _taint: Taint): void {
-		throw new Error("Not implemented");
+	public setField(field: string, taint: Taint): void {
+		if (this.collapsed) {
+			this.scalarTaint = this.scalarTaint.merge(taint);
+			return;
+		}
+
+		this.isObject = true;
+		const fieldShape = this.fields.get(field);
+		if (fieldShape === undefined) {
+			const created = new TaintShape({
+				depth: this.depth + 1,
+			});
+			created.setTaint(taint);
+			this.fields.set(field, created);
+			return;
+		}
+		fieldShape.setTaint(taint);
 	}
 
 	public getElement(): Taint {
-		throw new Error("Not implemented");
+		if (this.scalarTaint.isTainted()) {
+			return this.scalarTaint;
+		}
+
+		if (this.elementShape !== null) {
+			return this.elementShape.getTaint();
+		}
+
+		return new Taint({
+			status: TaintStatus.UNTAINTED,
+		});
 	}
 
-	public setElement(_taint: Taint): void {
-		throw new Error("Not implemented");
+	public setElement(taint: Taint): void {
+		if (this.collapsed) {
+			this.scalarTaint = this.scalarTaint.merge(taint);
+			return;
+		}
+
+		this.isArray = true;
+		if (this.elementShape === null) {
+			this.elementShape = new TaintShape({
+				depth: this.depth + 1,
+			});
+		}
+		this.elementShape.setTaint(taint);
 	}
 
 	public copy(): TaintShape {
-		throw new Error("Not implemented");
+		const newShape = new TaintShape({
+			taint: this.scalarTaint.copy(),
+			depth: this.depth,
+		});
+		newShape.isObject = this.isObject;
+		newShape.isArray = this.isArray;
+		newShape.collapsed = this.collapsed;
+
+		for (const [fieldName, shape] of this.fields) {
+			newShape.fields.set(fieldName, shape.copy());
+		}
+
+		if (this.elementShape !== null) {
+			newShape.elementShape = this.elementShape.copy();
+		}
+
+		return newShape;
 	}
 }

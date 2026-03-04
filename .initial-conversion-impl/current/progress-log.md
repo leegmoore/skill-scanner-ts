@@ -16,14 +16,16 @@
 - [x] (Phase 3, Turn 24) Stage 3B tests (Red): ported targeted dataflow/interprocedural suites into `test/analysis/taint/tracker.test.ts`, `test/analysis/cfg/builder.test.ts`, `test/analysis/dataflow/forward-analysis.test.ts`, `test/analysis/interprocedural/call-graph.test.ts`, and `test/analysis/interprocedural/cross-file.test.ts`
 - [x] (Phase 3, Turn 24) Stage 3B Red coverage: added parity assertions for taint merge/shape behavior, CFG node/edge/worklist behavior, script-source dataflow detection (`env_var`, `credential_file`), call graph reachability/cross-file parameter flow, and cross-file correlation patterns
 - [x] (Phase 3, Turn 24) Verification run: `bun run verify` fails as expected in Red phase with 15 failing Stage 3B tests, each due current `Not implemented` stubs in Stage 3B modules (no type/lint/format failures)
+- [x] (Phase 3, Turn 25) Stage 3B implementation (Green): implemented `src/analysis/taint/tracker.ts` (`Taint`, `ShapeEnvironment`, `TaintShape`) with Python-parity taint merge/copy and structural taint propagation behavior
+- [x] (Phase 3, Turn 25) Stage 3B implementation (Green): implemented CFG/dataflow framework in `src/analysis/cfg/builder.ts` including CFG node/edge primitives, tree-sitter-aware CFG construction, and worklist fixpoint analysis
+- [x] (Phase 3, Turn 25) Stage 3B implementation (Green): implemented forward source/flow tracking in `src/analysis/dataflow/forward-analysis.ts` (script-source detection, transfer/eval/merge, flow collection)
+- [x] (Phase 3, Turn 25) Stage 3B implementation (Green): implemented interprocedural/correlation modules in `src/analysis/interprocedural/call-graph.ts` and `src/analysis/interprocedural/cross-file.ts`
+- [x] (Phase 3, Turn 25) Stage 3B verification: targeted Stage 3B suites now pass (15/15) and full `bun run verify` is green (32 files, 499 tests)
 
 ## In Progress
-- [ ] Stage 3B implementation (Green): implement taint tracker and CFG builder to satisfy newly added Red suites
+- [ ] Stage 3C skeleton: scaffold behavioral analyzer, trigger analyzer, and trigger check function signatures/stubs (compile green)
 
 ## Up Next
-- [ ] Stage 3B implementation (Green): complete taint tracker (`Taint`, `ShapeEnvironment`, `TaintShape`) and rerun targeted tests
-- [ ] Stage 3B implementation (Green): implement CFG primitives/worklist base (`CFGNode`, `ControlFlowGraph`, `DataFlowAnalyzer`)
-- [ ] Stage 3B implementation (Green): implement forward analysis source detection/flow collection, then interprocedural call-graph + cross-file correlation
 - [ ] Stage 3C skeleton: behavioral analyzer, trigger analyzer, trigger check functions
 - [ ] Stage 3C tests (Red): port from `behavioral/test_behavioral_analyzer.py` (full), trigger tests
 - [ ] Stage 3C implementation (Green): behavioral analyzer orchestration + trigger analyzer
@@ -33,13 +35,15 @@
 - D-007: Use `web-tree-sitter` (WASM), NOT native `tree-sitter`.
 - D-022: Parser/context APIs are async-first for web-tree-sitter init and WASM loading.
 - Python parser now treats any tree-sitter syntax-error tree (`rootNode.hasError`) as parse failure to preserve `ast.parse()` semantics for Stage 3A callers.
-- Stage 3B stubs currently expose helper methods as `protected/public` (instead of `private`) to satisfy strict `noUnusedLocals` during skeleton phase; tighten visibility during Green implementation as methods become used.
-- Stage 3B Red tests intentionally assert implemented behavior and currently fail on stub throws in: `tracker.ts`, `builder.ts`, `forward-analysis.ts`, `call-graph.ts`, `cross-file.ts`.
-- `bun run verify` currently fails only in `vitest` (15 Stage 3B Red tests); `format:check`, `lint`, and `typecheck` are green.
+- Stage 3B modules are now implemented and all Stage 3B Red suites are green.
+- `CallGraphAnalyzer` currently uses line/regex-based extraction for defs/calls/imports and recomputes imports in `buildCallGraph()` after all files are added so cross-file resolution is order-independent.
+- `ForwardFlowFact.equals()` currently normalizes shape/flow structures for fixpoint comparisons (not reference-based equality).
+- `bun run verify` is green at end of Turn 25 (includes slow YARA suite ~60s).
+- Git commit from this session failed in sandbox with `Unable to create .git/index.lock: Operation not permitted`; working tree changes remain unstaged/uncommitted.
 - Keep Phase 1 + Phase 2 tests green throughout Phase 3.
 
 ## Next Turn Goal
-- Start Stage 3B Green by implementing taint tracker + CFG base so `test/analysis/taint/tracker.test.ts` and `test/analysis/cfg/builder.test.ts` pass, then iterate into forward/interprocedural tests.
+- Complete Stage 3C skeleton (behavioral + trigger analyzers/checks) with compile-green exports, then begin Stage 3C Red test port.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

@@ -2,12 +2,12 @@
 
 ## Completed
 <!-- Phase 4 fresh start — see completed/phase-3/ for prior progress -->
+- [x] (Turn 30) Stage 4A skeleton: created `src/core/analyzers/llm/` module set (`prompt-builder`, `response-parser`, `request-handler`, `provider-config`, `analyzer`) with compile-safe stubs and SDK exports wired in `src/index.ts`
 
 ## In Progress
-- [ ] Stage 4A skeleton: LLM sub-module structure (prompt-builder, response-parser, request-handler, provider-config, analyzer)
+- [ ] Stage 4A tests (Red): port `test_llm_analyzer.py` and `test_llm_request_handler.py` into Vitest with mocked AI SDK boundaries
 
 ## Up Next
-- [ ] Stage 4A skeleton (compile green): create `src/core/analyzers/llm/` sub-modules with stubs
 - [ ] Stage 4A tests (Red): port from `test_llm_analyzer.py`, `test_llm_request_handler.py` with mocked AI SDK
 - [ ] Stage 4A implementation (Green): prompt builder, response parser, provider config, request handler, LLM analyzer
 - [ ] Stage 4B skeleton: meta-analyzer, cross-skill, virustotal, aidefense, alignment modules
@@ -22,8 +22,12 @@
 - D-009: Use `ollama-ai-provider-v2` (not v1) for Ollama support
 - Prompt builder anti-injection patterns are security-critical — port exactly from Python
 - Mock all AI SDK calls in tests — no real LLM requests
+- Stage 4A skeleton constructors are instantiable; unimplemented behavior is gated at method level (`throw new Error("Not implemented")`) to keep Red test setup straightforward
 - Meta-analyzer (1,101 lines) is the second-largest file — read carefully before porting
 - Keep Phase 1 + Phase 2 + Phase 3 tests green throughout Phase 4
+
+## Next Turn Goal
+- Finish Stage 4A Red phase: add Vitest suites for prompt building, response parsing, request handling schema sanitization, and analyzer orchestration wiring; tests should compile and fail only from unimplemented stubs.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

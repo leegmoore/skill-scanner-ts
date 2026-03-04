@@ -133,6 +133,29 @@ export { BaseAnalyzer } from "./core/analyzers/base.js";
 export { BashTaintType, analyzeBashScript, analyze_bash_script } from "./core/analyzers/bash-taint.js";
 export { BytecodeAnalyzer } from "./core/analyzers/bytecode.js";
 export { BehavioralAnalyzer } from "./core/analyzers/behavioral.js";
+export {
+	LLMAnalyzer,
+	LLMProvider,
+	type LLMAnalyzerOptions,
+	type SetEnrichmentContextOptions,
+	SecurityError,
+} from "./core/analyzers/llm/analyzer.js";
+export {
+	PromptBuilder,
+	type BuildThreatAnalysisPromptOptions,
+	type PromptBudgetSkip,
+} from "./core/analyzers/llm/prompt-builder.js";
+export {
+	ProviderConfig,
+	type LlmRequestParams,
+	type ProviderConfigOptions,
+} from "./core/analyzers/llm/provider-config.js";
+export {
+	LLMRequestHandler,
+	type LlmMessage,
+	type LlmRequestHandlerOptions,
+} from "./core/analyzers/llm/request-handler.js";
+export { ResponseParser, type ParsedLlmResponse } from "./core/analyzers/llm/response-parser.js";
 export { PipelineAnalyzer, TaintType } from "./core/analyzers/pipeline.js";
 export { StaticAnalyzer } from "./core/analyzers/static.js";
 export { TriggerAnalyzer } from "./core/analyzers/trigger.js";

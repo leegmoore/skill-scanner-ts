@@ -32,13 +32,16 @@
 - [x] (Phase 2, Turn 8) Stage 2C implementation (Green): implemented `src/core/analyzers/bash-taint.ts` (assignment/source tracking, taint propagation, sink detection, severity classification)
 - [x] (Phase 2, Turn 8) Stage 2C implementation (Green): implemented `src/core/analyzers/pipeline.ts` (pipeline extraction/parsing, taint propagation severity/category mapping, dedupe, known-installer/doc/instructional demotion, compound sequence detection/filtering)
 - [x] (Phase 2, Turn 8) Verification: `bun run verify` passes (format:check, lint, typecheck, test)
+- [x] (Phase 3, Turn 9) Stage 3A skeleton (compile green): added parser/semantic scaffolding modules `src/analysis/parser/tree-sitter-setup.ts`, `src/analysis/parser/python-parser.ts`, `src/analysis/context-extractor.ts`, `src/analysis/semantic/name-resolver.ts`, `src/analysis/semantic/type-analyzer.ts` with parity-oriented interfaces and `Not implemented` stubs
+- [x] (Phase 3, Turn 9) Stage 3A skeleton wiring: exported new analysis classes/types from `src/index.ts` for downstream Stage 3 modules/tests
+- [x] (Phase 3, Turn 9) Verification: `bun run verify` passes (format:check, lint, typecheck, test)
 
 ## In Progress
-- [ ] Await orchestrator direction for next phase/stage scope
+- [ ] Stage 3A tests (Red): port parser/context extraction coverage from Python behavioral suite to new TS analysis modules
 
 ## Up Next
-- [ ] Begin next phase skeleton/tests as soon as the orchestrator posts the next phase doc scope
-- [ ] Keep Stage 2C parity behavior stable while expanding Phase 3 analyzers
+- [ ] Add Stage 3A Red tests for `TreeSitterSetup`/`PythonParser` basic parsing, import extraction, function extraction, and call-site capture
+- [ ] Keep Phase 2 analyzers and tuple parity behavior stable while adding Phase 3 analysis modules
 
 ## Notes to Self
 - YARA test suite is slow (~60s) — each test recompiles all 14 rules. Consider a shared scanner fixture.
@@ -76,9 +79,12 @@
 - Stage 2C Green is complete: `command-safety.ts`, `bash-taint.ts`, and `pipeline.ts` now port Python behavior and policy hooks; all Stage 2C tests pass.
 - `bun run verify` is green with 22/22 test files and 463/463 tests passing.
 - Kept lint baseline stable: only the two pre-existing `noStaticOnlyClass` warnings remain in `src/config/constants.ts` and `src/threats/threat-mapping.ts`.
+- Stage 3A skeleton is now present under `src/analysis/**`; parser/setup APIs are async to accommodate `web-tree-sitter` init and WASM grammar loading.
+- `ContextExtractor` skeleton includes Python parity domain allow/deny lists and top-level API signatures (`extractContext`, `extractFunctionContexts`, `extractFunctions`) but all functional logic still intentionally stubbed.
+- `PythonParser` skeleton preserves Python reference model shape (`functions`, `imports`, `globalCalls`, `moduleStrings`, tool/security indicator APIs) to minimize downstream drift in Stage 3B/3C integration.
 
 ## Next Turn Goal
-Start the next orchestrator-assigned phase (expected Phase 3) from Skeleton in strict TDD order without regressing the completed Phase 2 test baseline.
+Complete Stage 3A tests (Red): port parser/context extraction tests that compile and run against the new skeleton, failing only because Stage 3A stubs are not implemented.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

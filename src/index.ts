@@ -48,6 +48,15 @@ export {
 	checkOfficeDocuments,
 	checkPdfDocuments,
 } from "./checks/external-tools.js";
+export { ContextExtractor, SkillScriptContext } from "./analysis/context-extractor.js";
+export { NameResolver, Scope } from "./analysis/semantic/name-resolver.js";
+export { Type, TypeAnalyzer, TypeKind } from "./analysis/semantic/type-analyzer.js";
+export { PythonParser } from "./analysis/parser/python-parser.js";
+export {
+	TreeSitterSetup,
+	type ParserSession,
+	type SupportedTreeSitterLanguage,
+} from "./analysis/parser/tree-sitter-setup.js";
 
 export { SkillLoader, loadSkill } from "./core/loader.js";
 export {
@@ -261,5 +270,17 @@ export type {
 export type { ExtensionMismatchResult } from "./core/file-magic.js";
 export type { ReferenceScanOptions } from "./core/analyzers/static/reference-scanner.js";
 export type { YaraMatchingOptions } from "./core/analyzers/static/yara-matching.js";
+export type {
+	SkillFunctionContext,
+	SkillScriptContextOptions,
+} from "./analysis/context-extractor.js";
+export type {
+	ClassAttributeInfo,
+	FunctionInfo,
+	PythonAst,
+	PythonSecurityIndicators,
+	ToolInference,
+	ToolName,
+} from "./analysis/parser/python-parser.js";
 
 export type { ValidationError } from "./core/validator.js";

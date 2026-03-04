@@ -62,3 +62,6 @@ Added static post-filtering for `hardcoded_secrets` findings whose snippets matc
 
 ## D-021: Pipeline execution-step parsing uses lightweight in-module shell tokenization (no new dependency)
 For Stage 2C `PipelineAnalyzer._isExecutionStep`, implemented shell-like token splitting with a regex tokenizer + wrapper-prefix stripping (`sudo`, `env`, `time`, etc.) instead of adding a JS shlex dependency. This keeps parity with Python behavior needed by the compound fetch/execute tests while avoiding dependency expansion mid-phase. Alternative considered: introducing a full shell parser library, rejected due unnecessary dependency surface for the current parity scope.
+
+## D-022: Stage 3 parser/context APIs are async-first around web-tree-sitter initialization
+Stage 3A skeleton uses async method signatures for parser setup and parsing entry points (`TreeSitterSetup.initialize/loadLanguage/createParser`, `PythonParser.parse`, `ContextExtractor.extractContext/extractFunctionContexts`) so we can model `web-tree-sitter`'s required async startup and WASM grammar loading without later API churn. Alternative considered: preserving purely synchronous parser interfaces and hiding async setup internally, rejected because it would require unsafe global side effects or blocking patterns that are brittle in Bun/ESM.

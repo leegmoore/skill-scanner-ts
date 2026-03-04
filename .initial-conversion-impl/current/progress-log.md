@@ -5,13 +5,13 @@
 - [x] (Turn 41) Stage 5A tests (Red): ported reporter coverage to `test/output/formatters.test.ts` and validated initial red failures were stub-driven.
 - [x] (Turn 41) Stage 5A implementation (Green): implemented JSON/Markdown/SARIF/Table formatters as pure functions; full `bun run verify` passed.
 - [x] (Turn 42) Stage 5B skeleton: scaffolded citty CLI shell and command/config modules (`src/cli.ts`, `src/cli/normalize-args.ts`, `src/commands/{main,scan,scan-all,validate}-command.ts`, `src/config/{configuration-loader,configuration-schema,default-configuration}.ts`) with compile-green stubs wired end-to-end.
+- [x] (Turn 43) Stage 5B tests (Red): added `test/cli/commands.test.ts` + `test/config/configuration-loader.test.ts` porting CLI format/exit/config coverage from `test_cli_formats.py` and `test_cli_custom_rules.py`; validated red failures were stub-driven.
+- [x] (Turn 43) Stage 5B implementation (Green): implemented env/config loading (`c12` + Zod merge precedence), `scan`/`scan-all`/`validate` command handlers, formatter selection, fail-on exit logic, and expanded main help/quickstart text; full `bun run verify` passed.
 
 ## In Progress
-- [ ] Stage 5B tests (Red): port from `test_cli_formats.py`, `test_cli_custom_rules.py` — command output, exit codes, flag parsing, env vars
+- [ ] Stage 5C skeleton: parity comparison utility
 
 ## Up Next
-- [ ] Stage 5B tests (Red): port from `test_cli_formats.py`, `test_cli_custom_rules.py` — command output, exit codes, flag parsing, env vars
-- [ ] Stage 5B implementation (Green): config system (c12 + Zod), scan command, scan-all command, validate command, help system
 - [ ] Stage 5C skeleton: parity comparison utility
 - [ ] Stage 5C tests (Red): parity fixtures, remaining test ports (e2e, bug fixes, robustness)
 - [ ] Stage 5C implementation (Green): fix any divergences found by parity tests
@@ -31,12 +31,16 @@
 - `formatMarkdownReport` includes single-scan + multi-skill sections, severity grouping, finding details, and meta-analysis section hooks.
 - `formatTableReport` uses an internal table renderer (`grid`/`simple`/`plain`) and includes snippet evidence mode; no extra table dependency added.
 - New tests live in `test/output/formatters.test.ts` and currently pass (10 tests).
-- Stage 5B skeleton currently has stubs throwing `new Error("Not implemented")` in command `run()` handlers and config loader/env-reader paths; this is intentional for skeleton phase.
-- `src/cli.ts` now follows ccs-cloner pattern: intercept no-args/help, normalize args, dispatch to `runMain(mainCommand)`.
-- `src/config/configuration-schema.ts` now defines typed Zod schema shells for output format, fail-on severity, presets, env-driven analyzer toggles.
+- Stage 5B implementation details:
+- `src/config/default-configuration.ts` now maps all required `SKILL_SCANNER_*` env vars with strict enum/boolean parsing.
+- `src/config/configuration-loader.ts` now merges `defaults < config file < env < CLI` and validates via Zod before command use.
+- `scan` and `scan-all` commands now load config/policy, build analyzers through `buildAnalyzers(...)`, run SDK scanner, format output (human/json/sarif/markdown), and enforce `--fail-on` thresholds (`0/1/2` exit contract).
+- `validate` command now runs structural validation only (no analyzer execution), supports human/json output, and uses `0/1` exits for valid/invalid.
+- Main help now includes commands, format modes, presets, env vars, examples; quickstart remains under 1500 chars.
+- New CLI/config tests are currently passing and full verify remains green.
 
 ## Next Turn Goal
-- Start Stage 5B tests (Red): add CLI test harness for invoking `src/cli.ts` and port initial coverage from Python (`json/sarif/markdown/default output modes`, `scan-all`, `validate`, `--policy`/`--custom-rules` arg acceptance), keeping failures stub-driven.
+- Start Stage 5C skeleton/tests: add parity comparison utility + fixture baseline loading harness, then begin porting remaining cross-cutting parity/regression tests (`test_e2e.py`, `test_bug_fixes.py`, `test_issue_fixes.py`, `test_robustness_features.py`, CLI-only slices from `test_cli_tui_api_fixes.py`).
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

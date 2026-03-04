@@ -51,9 +51,43 @@ export class AlignmentOrchestrator {
 		_funcContext: SkillFunctionContext,
 		_skillDescription: string | null = null,
 	): Promise<AlignmentCheckResult> {
-		void _funcContext;
-		void _skillDescription;
-		throw new Error("Not implemented");
+		this.stats.total_analyzed += 1;
+
+		try {
+			const prompt = this.promptBuilder.buildPrompt(_funcContext, _skillDescription);
+			const response = await this.llmClient.verifyAlignment(prompt);
+			const result = this.responseValidator.validate(response);
+			if (result === null) {
+				this.stats.skipped_invalid_response += 1;
+				return null;
+			}
+
+			if (result.mismatch_detected !== true) {
+				this.stats.no_mismatch += 1;
+				return null;
+			}
+
+			this.stats.mismatches_detected += 1;
+			const threatName = typeof result.threat_name === "string" ? result.threat_name : "";
+			if (threatName !== "GENERAL DESCRIPTION-CODE MISMATCH") {
+				const classification = await this.threatVulnClassifier.classifyFinding(
+					typeof result.threat_name === "string" ? result.threat_name : "UNKNOWN",
+					typeof result.severity === "string" ? result.severity : "UNKNOWN",
+					typeof result.summary === "string" ? result.summary : "",
+					typeof result.description_claims === "string" ? result.description_claims : "",
+					typeof result.actual_behavior === "string" ? result.actual_behavior : "",
+					typeof result.security_implications === "string" ? result.security_implications : "",
+					typeof result.dataflow_evidence === "string" ? result.dataflow_evidence : "",
+				);
+				result.threat_vulnerability_classification =
+					typeof classification?.classification === "string" ? classification.classification : "UNCLEAR";
+			}
+
+			return [result, _funcContext];
+		} catch {
+			this.stats.skipped_error += 1;
+			return null;
+		}
 	}
 
 	public async check_alignment(
@@ -64,7 +98,7 @@ export class AlignmentOrchestrator {
 	}
 
 	public getStatistics(): Record<string, number> {
-		throw new Error("Not implemented");
+		return { ...this.stats };
 	}
 
 	public get_statistics(): Record<string, number> {

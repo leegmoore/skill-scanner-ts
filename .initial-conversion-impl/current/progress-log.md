@@ -10,14 +10,16 @@
 - [x] (Turn 35) Stage 4B implementation slice 1 (Green): implemented `src/core/analyzers/cross-skill.ts` and `src/core/analyzers/virustotal.ts` with Python-parity behavior for coordinated-pattern detection, URL/domain heuristics, binary extension gating, SHA256 hashing, VT response parsing, safe-binary tracking, and malicious finding severity thresholds; `test/core/analyzers/{cross-skill,virustotal}.test.ts` now green
 - [x] (Turn 35) Stage 4B implementation slice 2 (Green): implemented `MetaAnalysisResult` conversions, `applyMetaAnalysisToResults`, and `MetaAnalyzer._buildSkillContext` budget gating in `src/core/analyzers/meta.ts`; `test/core/analyzers/meta.test.ts` now green
 - [x] (Turn 35) Full quality gate restored: `bun run verify` passes (format:check, lint, typecheck, all tests)
+- [x] (Turn 36) Stage 4B implementation slice 3 (Green): completed `MetaAnalyzer` async runtime flow in `src/core/analyzers/meta.ts` (`analyzeWithFindings`, `_makeLlmRequest`, `_coverRemainingFindings`, detailed meta prompt body, env fallback config, retry/backoff, truncated JSON recovery), and expanded `test/core/analyzers/meta.test.ts` with runtime/follow-up/failure coverage; suite now 13 tests and green
+- [x] (Turn 36) Stage 4B cloud/alignment de-stub (Green): implemented non-throwing runtime behavior for `src/core/analyzers/aidefense.ts` and alignment module tree (`alignment-prompt-builder`, `alignment-response-validator`, `alignment-llm-client`, `threat-vulnerability-classifier`, `alignment-orchestrator`) with Python-parity mappings, prompt assembly, response validation, retry logic, and classification plumbing
+- [x] (Turn 36) Full quality gate re-verified after cloud/alignment implementation: `bun run verify` passes (format:check, lint, typecheck, all tests)
 
 ## In Progress
-- [ ] Stage 4B implementation (Green): complete remaining meta/analyzers work (`MetaAnalyzer` full LLM request/response orchestration, `AIDefenseAnalyzer`, alignment analyzers)
+- [ ] Stage 4B implementation (Green): harden cloud/analyzer parity with dedicated Red/Green tests for `AIDefenseAnalyzer` + alignment modules
 
 ## Up Next
-- [ ] Stage 4B implementation (Green): meta-analyzer correlation, cross-skill Jaccard/patterns, cloud analyzers
-- [ ] Stage 4B: decide whether to port `test_aidefense_analyzer.py` in this phase slice or defer to cloud-analyzer implementation turn (tests are extensive and async-heavy)
-- [ ] Stage 4B implementation slice 3: port remaining `MetaAnalyzer` methods (`analyzeWithFindings`, `_makeLlmRequest`, follow-up coverage path) from Python
+- [ ] Stage 4B tests (Red): port `test_aidefense_analyzer.py` and alignment-focused behavioral tests to TS with mocked network/LLM boundaries
+- [ ] Stage 4B implementation (Green): tighten `AIDefenseAnalyzer`/alignment parity based on new Red suites (payload shape, retry/error edge cases, conversion helpers)
 - [ ] Stage 4C skeleton: SkillScanner orchestrator, AnalyzerFactory
 - [ ] Stage 4C tests (Red): port from `test_scanner.py`, `test_integration.py`, `test_policy_integration.py`
 - [ ] Stage 4C implementation (Green): two-phase execution, enrichment pipeline, directory scan, content-only path
@@ -55,12 +57,20 @@
 - `MetaAnalysisResult`: implemented `toDict`, validated-finding and missed-threat conversion helpers (with threat-category mapping via `ThreatMapping.getThreatCategoryFromAitech`)
 - `MetaAnalyzer`: implemented prompt loading fallback, default system prompt, `_buildSkillContext` with meta budget thresholds + skipped-item reporting, finding serialization/dict conversion, JSON extraction/parser/enrichment helpers, no-op `analyze` behavior
 - `applyMetaAnalysisToResults`: implemented false-positive marking, validated enrichment metadata, priority ranking, and missed-threat append behavior
-- `MetaAnalyzer.analyzeWithFindings()` currently preserves original findings with `risk_level: UNKNOWN` fallback message; full async LLM meta request path remains to port in next Stage 4B slice
 - Full gate is now green after implementation: `bun run verify` passes (format, lint, typecheck, all tests)
 - Attempted `git add -A && git commit` this turn, but sandbox still blocks `.git/index.lock` writes (`Operation not permitted`), so workspace changes remain uncommitted
+- Turn 36 updates:
+- `MetaAnalyzer` now runs full two-pass meta flow: random skill-content delimiters, budget INFO findings injection, rich user prompt generation, AI SDK request/retry path, parse + enrichment, uncovered-finding follow-up request, and fallback preservation on failure
+- `MetaAnalyzer` now resolves model/key/base-url/api-version from meta-specific env vars first, then scanner-wide env vars, then default model (`claude-3-5-sonnet-20241022`)
+- Added truncated JSON recovery in `MetaAnalyzer._extractJsonFromResponse` (repair pass after direct/markdown/brace parsing fails)
+- Added runtime coverage in `test/core/analyzers/meta.test.ts` for empty-findings SAFE path, follow-up pass merge behavior, failed-request fallback summary, and truncated JSON extraction
+- `AIDefenseAnalyzer` now has concrete request/analysis implementation (payload builder, rules-per-content-type, classification/rule finding generation, retry logic with preconfigured-rules fallback, mapping/conversion helpers, deterministic ID hashing)
+- Alignment module stubs replaced with working implementations: prompt builder (embedded fallback template + context evidence blocks), response validator, LLM client (AI SDK request + retries), threat/vuln classifier, and orchestrator stats flow
+- `AIDefenseAnalyzer.analyze()` remains a fire-and-return sync wrapper (`void analyzeAsync(...)` then `[]`) to preserve current sync analyzer contract; orchestrator should use `analyzeAsync()` for actual cloud findings
+- Attempted `git add -A && git commit` again this turn; sandbox still blocks `.git/index.lock` writes (`Operation not permitted`), so changes remain uncommitted
 
 ## Next Turn Goal
-- Stage 4B continuation: finish `MetaAnalyzer` runtime path (`analyzeWithFindings` + `_makeLlmRequest` + uncovered-finding follow-up) and begin cloud analyzer implementation (`aidefense`, alignment) while keeping `bun run verify` green.
+- Stage 4B continuation: port/enable dedicated TS tests for `AIDefenseAnalyzer` + alignment modules, close any parity gaps found by those Red suites, and keep `bun run verify` green before starting Stage 4C skeleton.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

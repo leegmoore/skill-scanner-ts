@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { applyMetaAnalysisToResults, MetaAnalysisResult, MetaAnalyzer } from "../../../src/core/analyzers/meta.js";
 import { ScanPolicy } from "../../../src/policy/scan-policy.js";
@@ -259,5 +259,159 @@ describe("MetaAnalyzer budget policy behavior", () => {
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("MetaAnalyzer runtime orchestration", () => {
+	test("returns SAFE assessment when there are no findings", async () => {
+		const analyzer = new MetaAnalyzer({ apiKey: "test-key" });
+		const skill = new Skill({
+			directory: "/tmp/meta-empty",
+			manifest: new SkillManifest({ name: "empty-skill", description: "No findings skill" }),
+			skillMdPath: "/tmp/meta-empty/SKILL.md",
+			instructionBody: "test",
+			files: [],
+			referencedFiles: [],
+		});
+
+		const result = await analyzer.analyzeWithFindings(skill, [], ["static"]);
+
+		expect(result.validatedFindings).toEqual([]);
+		expect(result.overallRiskAssessment.risk_level).toBe("SAFE");
+	});
+
+	test("runs follow-up classification for uncovered findings", async () => {
+		const policy = ScanPolicy.default();
+		policy.llmAnalysis.maxInstructionBodyChars = 5;
+		policy.llmAnalysis.metaBudgetMultiplier = 1.0;
+		const analyzer = new MetaAnalyzer({ apiKey: "test-key", model: "gpt-4o", policy });
+		const tempRoot = mkdtempSync(join(tmpdir(), "meta-followup-"));
+		const skill = createSkill(tempRoot, "This instruction is over budget");
+		const findings = [
+			new Finding({
+				id: "finding_0",
+				ruleId: "RULE_0",
+				category: "prompt_injection",
+				severity: "HIGH",
+				title: "Finding 0",
+				description: "desc 0",
+				filePath: "SKILL.md",
+				analyzer: "static",
+			}),
+			new Finding({
+				id: "finding_1",
+				ruleId: "RULE_1",
+				category: "obfuscation",
+				severity: "MEDIUM",
+				title: "Finding 1",
+				description: "desc 1",
+				filePath: "scripts/main.py",
+				analyzer: "static",
+			}),
+		];
+
+		const requestSpy = vi
+			.spyOn(analyzer, "_makeLlmRequest")
+			.mockResolvedValueOnce(
+				JSON.stringify({
+					validated_findings: [
+						{
+							_index: 0,
+							confidence: "HIGH",
+							confidence_reason: "confirmed",
+							exploitability: "high",
+							impact: "high",
+						},
+					],
+					false_positives: [],
+					missed_threats: [],
+					priority_order: [0],
+					correlations: [],
+					recommendations: [],
+					overall_risk_assessment: { risk_level: "HIGH", summary: "reviewed" },
+				}),
+			)
+			.mockResolvedValueOnce(
+				JSON.stringify({
+					validated_findings: [
+						{
+							_index: 1,
+							confidence: "MEDIUM",
+							confidence_reason: "follow-up",
+							exploitability: "medium",
+							impact: "medium",
+						},
+						{
+							_index: 2,
+							confidence: "LOW",
+							confidence_reason: "budget finding",
+							exploitability: "low",
+							impact: "low",
+						},
+					],
+					false_positives: [],
+					missed_threats: [],
+				}),
+			);
+
+		try {
+			const result = await analyzer.analyzeWithFindings(skill, findings, ["static"]);
+			const validatedIndices = result.validatedFindings
+				.map((item) => item._index)
+				.filter((item): item is number => typeof item === "number")
+				.sort((left, right) => left - right);
+
+			expect(requestSpy).toHaveBeenCalledTimes(2);
+			expect(validatedIndices).toEqual([0, 1, 2]);
+			expect(result.overallRiskAssessment.risk_level).toBe("HIGH");
+			expect(result.validatedFindings.some((item) => item.rule_id === "LLM_CONTEXT_BUDGET_EXCEEDED")).toBe(true);
+		} finally {
+			requestSpy.mockRestore();
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
+	});
+
+	test("preserves findings when meta request fails", async () => {
+		const analyzer = new MetaAnalyzer({ apiKey: "test-key", model: "gpt-4o" });
+		const skill = new Skill({
+			directory: "/tmp/meta-fail",
+			manifest: new SkillManifest({ name: "fail-skill", description: "Failure path skill" }),
+			skillMdPath: "/tmp/meta-fail/SKILL.md",
+			instructionBody: "test",
+			files: [],
+			referencedFiles: [],
+		});
+		const findings = [
+			new Finding({
+				id: "finding_0",
+				ruleId: "RULE_0",
+				category: "prompt_injection",
+				severity: "HIGH",
+				title: "Finding 0",
+				description: "desc 0",
+				analyzer: "static",
+			}),
+		];
+		const requestSpy = vi.spyOn(analyzer, "_makeLlmRequest").mockRejectedValue(new Error("network failed"));
+
+		try {
+			const result = await analyzer.analyzeWithFindings(skill, findings, ["static"]);
+			expect(result.validatedFindings).toHaveLength(1);
+			expect(String(result.overallRiskAssessment.summary)).toContain("network failed");
+		} finally {
+			requestSpy.mockRestore();
+		}
+	});
+
+	test("extractJsonFromResponse recovers truncated JSON", () => {
+		const analyzer = new MetaAnalyzer({ apiKey: "test-key" });
+		const truncated =
+			'{"validated_findings":[{"_index":0,"confidence":"HIGH"}],"false_positives":[],"missed_threats":[]';
+
+		const data = analyzer._extractJsonFromResponse(truncated);
+		const validated = data.validated_findings as Array<Record<string, unknown>>;
+
+		expect(validated).toHaveLength(1);
+		expect(validated[0]?._index).toBe(0);
 	});
 });

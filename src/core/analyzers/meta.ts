@@ -1,5 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+
+import { generateText } from "ai";
 
 import { SkillScannerConstants } from "../../config/constants.js";
 import { ScanPolicy } from "../../policy/scan-policy.js";
@@ -7,6 +10,7 @@ import { ThreatMapping } from "../../threats/threat-mapping.js";
 import { Finding, severityValues, threatCategoryValues, type Finding as FindingType } from "../../types/models.js";
 import type { Skill } from "../../types/skill.js";
 import { BaseAnalyzer } from "./base.js";
+import { ProviderConfig } from "./llm/provider-config.js";
 
 function asRecord(value: unknown): Record<string, unknown> {
 	if (value !== null && typeof value === "object" && !Array.isArray(value)) {
@@ -231,14 +235,24 @@ export class MetaAnalyzer extends BaseAnalyzer {
 		const policy = options.policy ?? ScanPolicy.default();
 		super("meta_analyzer", policy);
 		this.llmPolicy = policy.llmAnalysis;
-		this.model = options.model ?? "";
-		this.apiKey = options.apiKey ?? null;
+		this.apiKey =
+			options.apiKey ?? process.env.SKILL_SCANNER_META_LLM_API_KEY ?? process.env.SKILL_SCANNER_LLM_API_KEY ?? null;
+		this.model =
+			options.model ??
+			process.env.SKILL_SCANNER_META_LLM_MODEL ??
+			process.env.SKILL_SCANNER_LLM_MODEL ??
+			"claude-3-5-sonnet-20241022";
 		this.maxTokens = options.maxTokens ?? 8_192;
 		this.temperature = options.temperature ?? 0.1;
 		this.maxRetries = options.maxRetries ?? 3;
 		this.timeout = options.timeout ?? 180;
-		this.baseUrl = options.baseUrl ?? null;
-		this.apiVersion = options.apiVersion ?? null;
+		this.baseUrl =
+			options.baseUrl ?? process.env.SKILL_SCANNER_META_LLM_BASE_URL ?? process.env.SKILL_SCANNER_LLM_BASE_URL ?? null;
+		this.apiVersion =
+			options.apiVersion ??
+			process.env.SKILL_SCANNER_META_LLM_API_VERSION ??
+			process.env.SKILL_SCANNER_LLM_API_VERSION ??
+			null;
 		this.awsRegion = options.awsRegion ?? null;
 		this.awsProfile = options.awsProfile ?? null;
 		this.awsSessionToken = options.awsSessionToken ?? null;
@@ -256,16 +270,73 @@ export class MetaAnalyzer extends BaseAnalyzer {
 		_originalFindings: FindingType[],
 		_analyzersUsed: string[] = [],
 	): Promise<MetaAnalysisResult> {
-		void _skill;
-		void _analyzersUsed;
-		return new MetaAnalysisResult({
-			validatedFindings: _originalFindings.map((finding) => this._findingToDict(finding)),
-			overallRiskAssessment: {
-				risk_level: "UNKNOWN",
-				summary:
-					"Meta-analysis request path is not fully implemented yet in the TypeScript port. Original findings were preserved.",
-			},
-		});
+		if (_originalFindings.length === 0) {
+			return new MetaAnalysisResult({
+				overallRiskAssessment: {
+					risk_level: "SAFE",
+					summary: "No security findings to analyze - skill appears safe.",
+				},
+			});
+		}
+
+		const findings = [..._originalFindings];
+		const randomId = randomBytes(16).toString("hex");
+		const startTag = `<!---SKILL_CONTENT_START_${randomId}--->`;
+		const endTag = `<!---SKILL_CONTENT_END_${randomId}--->`;
+		const [skillContext, budgetSkipped] = this._buildSkillContext(_skill);
+
+		const llmPolicy = this.llmPolicy;
+		for (const item of budgetSkipped) {
+			const thresholdName = typeof item.threshold_name === "string" ? item.threshold_name : "";
+			const thresholdLeaf = thresholdName.split(".").at(-1);
+			const thresholdValue =
+				thresholdLeaf !== undefined ? (llmPolicy as unknown as Record<string, unknown>)[thresholdLeaf] : undefined;
+			const formattedThreshold =
+				typeof thresholdValue === "number" ? thresholdValue.toLocaleString() : String(thresholdValue ?? "?");
+
+			findings.push(
+				new Finding({
+					id: `meta_budget_${String(item.path ?? "unknown")}`,
+					ruleId: "LLM_CONTEXT_BUDGET_EXCEEDED",
+					category: "policy_violation",
+					severity: "INFO",
+					title: `'${String(item.path ?? "unknown")}' excluded from meta-analysis (${Number(item.size ?? 0).toLocaleString()} chars)`,
+					description: String(item.reason ?? "Excluded from meta-analysis due to context budget policy."),
+					filePath: String(item.path ?? "unknown"),
+					remediation:
+						thresholdLeaf === undefined
+							? "Increase llm_analysis limits or llm_analysis.meta_budget_multiplier in your scan policy."
+							: `Increase ${thresholdName} (currently ${formattedThreshold} x ${llmPolicy.metaBudgetMultiplier}) or llm_analysis.meta_budget_multiplier in your scan policy.`,
+					analyzer: "meta_analyzer",
+				}),
+			);
+		}
+
+		const findingsData = this._serializeFindings(findings);
+		const userPrompt = this._buildUserPrompt(_skill, skillContext, findingsData, _analyzersUsed, startTag, endTag);
+
+		try {
+			const response = await this._makeLlmRequest(this.systemPrompt, userPrompt);
+			const result = this._parseResponse(response, findings);
+			return await this._coverRemainingFindings(
+				result,
+				findings,
+				_skill,
+				skillContext,
+				_analyzersUsed,
+				startTag,
+				endTag,
+			);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			return new MetaAnalysisResult({
+				validatedFindings: findings.map((finding) => this._findingToDict(finding)),
+				overallRiskAssessment: {
+					risk_level: "UNKNOWN",
+					summary: `Meta-analysis failed: ${message}. Original findings preserved.`,
+				},
+			});
+		}
 	}
 
 	public async analyze_with_findings(
@@ -473,24 +544,59 @@ export class MetaAnalyzer extends BaseAnalyzer {
 		_contextSummary: string,
 		_serializedFindings: string,
 		_analyzersUsed: string[],
+		_startTag = "<!---SKILL_CONTENT_START--->",
+		_endTag = "<!---SKILL_CONTENT_END--->",
 	): string {
 		const numFindings = _serializedFindings.match(/"_index"/gu)?.length ?? 0;
 		return `## Meta-Analysis Request
 
-You have ${String(numFindings)} findings from ${String(_analyzersUsed.length)} analyzers.
+You have ${String(numFindings)} findings from ${String(_analyzersUsed.length)} analyzers. Your job is to **filter the noise and prioritize what matters**.
+
+**IMPORTANT**: You have FULL ACCESS to the skill content below - including complete SKILL.md and all code files. Use this to VERIFY findings are accurate.
 
 ### Analyzers Used
 ${_analyzersUsed.join(", ")}
 
-### Skill Context
+### Skill Context (FULL CONTENT)
+${_startTag}
 ${_contextSummary}
+${_endTag}
 
-### Findings
+### Findings from Analyzers (${String(numFindings)} total)
 \`\`\`json
 ${_serializedFindings}
 \`\`\`
 
-Respond with a JSON object containing validated_findings, false_positives, missed_threats, priority_order, correlations, recommendations, and overall_risk_assessment.`;
+### Your Task (IN ORDER OF IMPORTANCE)
+
+1. **CORRELATE AND GROUP** (Most Important)
+   - Group related findings into \`correlations\` (e.g., consecutive YARA hits = 1 group, pipeline + static findings about the same chain = 1 group)
+   - Keep ALL grouped findings in \`validated_findings\` — correlations are for GROUPING, not removing
+
+2. **FILTER GENUINE FALSE POSITIVES**
+   - VERIFY each finding against the actual code above
+   - Only mark as FP if the code is genuinely benign (keyword in comment, safe library use, internal file read)
+   - Do NOT mark a finding as FP just because another analyzer already covers it
+
+3. **PRIORITIZE BY ACTUAL RISK**
+   - Put highest-priority remediation at index 0 in \`priority_order\`
+   - CRITICAL: Active data exfiltration, credential theft, prompt injection
+   - HIGH: Command injection, system modification
+   - MEDIUM: Potential issues requiring context
+
+4. **MAKE ACTIONABLE RECOMMENDATIONS**
+   - Every recommendation needs a specific fix
+   - "Don't do X" is not actionable. "Replace X with Y" is actionable.
+
+5. **DETECT MISSED THREATS** (ONLY if obvious)
+   - Leave \`missed_threats\` EMPTY unless something critical was clearly missed.
+
+**IMPORTANT: COMPACT OUTPUT FORMAT**
+- Use COMPACT format for \`validated_findings\`: only \`_index\`, \`confidence\`, \`confidence_reason\`, \`exploitability\`, \`impact\`.
+- Output \`overall_risk_assessment\` and \`correlations\` FIRST in the JSON (before large arrays).
+- Classify every finding (\`_index\` 0 to ${String(numFindings - 1)}) into either \`validated_findings\` or \`false_positives\`.
+
+Respond with a JSON object containing \`validated_findings\`, \`false_positives\`, \`missed_threats\`, \`priority_order\`, \`correlations\`, \`recommendations\`, and \`overall_risk_assessment\`.`;
 	}
 
 	public _build_user_prompt(
@@ -569,6 +675,33 @@ Respond with a JSON object containing validated_findings, false_positives, misse
 			}
 		}
 
+		try {
+			if (startIndex >= 0) {
+				const jsonFragment = _response.slice(startIndex);
+				const openBraces = countCharacter(jsonFragment, "{") - countCharacter(jsonFragment, "}");
+				const openBrackets = countCharacter(jsonFragment, "[") - countCharacter(jsonFragment, "]");
+
+				if (openBraces > 0 || openBrackets > 0) {
+					const lastGood = Math.max(
+						jsonFragment.lastIndexOf("},"),
+						jsonFragment.lastIndexOf("],"),
+						jsonFragment.lastIndexOf("}"),
+					);
+					if (lastGood > 0) {
+						let repaired = jsonFragment.slice(0, lastGood + 1);
+						repaired += "]}".repeat(Math.max(0, openBrackets));
+						const remainingOpenBraces = countCharacter(repaired, "{") - countCharacter(repaired, "}");
+						if (remainingOpenBraces > 0) {
+							repaired += "}".repeat(remainingOpenBraces);
+						}
+						return asRecord(JSON.parse(repaired));
+					}
+				}
+			}
+		} catch {
+			// Continue to final error.
+		}
+
 		throw new Error("No valid JSON found in response");
 	}
 
@@ -619,19 +752,172 @@ Respond with a JSON object containing validated_findings, false_positives, misse
 		this._enrichFindings(_result, _originalFindings);
 	}
 
-	public async _coverRemainingFindings(_result: MetaAnalysisResult, _originalFindings: FindingType[]): Promise<void> {
-		void _result;
-		void _originalFindings;
+	public async _coverRemainingFindings(
+		_result: MetaAnalysisResult,
+		_originalFindings: FindingType[],
+		_skill?: Skill,
+		_skillContext?: string,
+		_analyzersUsed: string[] = [],
+		_startTag?: string,
+		_endTag?: string,
+	): Promise<MetaAnalysisResult> {
+		const allIndices = new Set<number>(_originalFindings.map((_, index) => index));
+		const covered = new Set<number>();
+
+		for (const finding of _result.validatedFindings) {
+			if (typeof finding._index === "number") {
+				covered.add(finding._index);
+			}
+		}
+		for (const finding of _result.falsePositives) {
+			if (typeof finding._index === "number") {
+				covered.add(finding._index);
+			}
+		}
+
+		const remaining = [...allIndices].filter((index) => !covered.has(index)).sort((left, right) => left - right);
+		if (remaining.length === 0) {
+			return _result;
+		}
+
+		const remainingFindings = remaining
+			.map((index) => _originalFindings[index])
+			.filter((value): value is FindingType => value !== undefined);
+		const remainingData = remainingFindings.map((finding, arrayIndex) => ({
+			_index: remaining[arrayIndex],
+			rule_id: finding.ruleId,
+			category: finding.category,
+			severity: finding.severity,
+			title: finding.title,
+			description: finding.description.slice(0, 200),
+			file_path: finding.filePath,
+			analyzer: finding.analyzer,
+		}));
+		const remainingJson = JSON.stringify(remainingData, null, 2);
+
+		const skillName = _skill?.name ?? "unknown-skill";
+		const skillDescription = _skill?.description ?? "";
+		const startTag = _startTag ?? "<!---SKILL_CONTENT_START--->";
+		const endTag = _endTag ?? "<!---SKILL_CONTENT_END--->";
+		const contextSummary = _skillContext ?? "";
+
+		const followupPrompt = `## Follow-Up: Classify Remaining Findings
+
+The previous analysis covered ${String(covered.size)}/${String(_originalFindings.length)} findings. The following ${String(remaining.length)} findings were NOT classified.
+
+Classify each into EITHER \`validated_findings\` or \`false_positives\`.
+
+### Analyzers Used
+${_analyzersUsed.join(", ")}
+
+### Skill Context
+${startTag}
+Skill: ${skillName}
+Description: ${skillDescription}
+
+${contextSummary}
+${endTag}
+
+### Unclassified Findings
+\`\`\`json
+${remainingJson}
+\`\`\`
+
+Respond with a JSON object. Use COMPACT format for validated entries:
+\`\`\`json
+{
+  "validated_findings": [
+    {"_index": N, "confidence": "HIGH|MEDIUM|LOW", "confidence_reason": "brief reason", "exploitability": "brief", "impact": "brief"}
+  ],
+  "false_positives": [
+    {"_index": N, "false_positive_reason": "brief reason"}
+  ]
+}
+\`\`\`
+Every \`_index\` above MUST appear in exactly one list.`;
+
+		try {
+			const followupResponse = await this._makeLlmRequest(this.systemPrompt, followupPrompt);
+			const followupResult = this._parseResponse(followupResponse, _originalFindings);
+			_result.validatedFindings.push(...followupResult.validatedFindings);
+			_result.falsePositives.push(...followupResult.falsePositives);
+		} catch {
+			// Best-effort follow-up; pass through original result on failure.
+		}
+
+		return _result;
 	}
 
-	public async _cover_remaining_findings(_result: MetaAnalysisResult, _originalFindings: FindingType[]): Promise<void> {
-		return this._coverRemainingFindings(_result, _originalFindings);
+	public async _cover_remaining_findings(
+		_result: MetaAnalysisResult,
+		_originalFindings: FindingType[],
+		_skill?: Skill,
+		_skillContext?: string,
+		_analyzersUsed: string[] = [],
+		_startTag?: string,
+		_endTag?: string,
+	): Promise<MetaAnalysisResult> {
+		return this._coverRemainingFindings(
+			_result,
+			_originalFindings,
+			_skill,
+			_skillContext,
+			_analyzersUsed,
+			_startTag,
+			_endTag,
+		);
 	}
 
 	public async _makeLlmRequest(_systemPrompt: string, _userPrompt: string): Promise<string> {
-		void _systemPrompt;
-		void _userPrompt;
-		throw new Error("MetaAnalyzer._makeLlmRequest is not implemented in this phase");
+		const model = ProviderConfig.getModel({
+			llmModel: this.model,
+			llmProviderApiKey: this.apiKey,
+			llmBaseUrl: this.baseUrl,
+			llmApiVersion: this.apiVersion,
+			awsRegionName: this.awsRegion ?? undefined,
+			awsProfileName: this.awsProfile,
+			awsSessionToken: this.awsSessionToken,
+		});
+
+		let lastError: unknown = null;
+		for (let attempt = 0; attempt < this.maxRetries; attempt += 1) {
+			try {
+				const response = await generateText({
+					model: model as never,
+					system: _systemPrompt,
+					prompt: _userPrompt,
+					temperature: this.temperature,
+					maxOutputTokens: this.maxTokens,
+					timeout: this.timeout * 1000,
+				});
+
+				return response.text ?? "";
+			} catch (error) {
+				lastError = error;
+				const errorMessage = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+				const isRetryable = [
+					"timeout",
+					"tls",
+					"connection",
+					"network",
+					"rate limit",
+					"throttle",
+					"429",
+					"503",
+					"504",
+				].some((token) => errorMessage.includes(token));
+				if (attempt < this.maxRetries - 1 && isRetryable) {
+					await sleep(2 ** attempt * 1000);
+					continue;
+				}
+				throw error;
+			}
+		}
+
+		if (lastError instanceof Error) {
+			throw lastError;
+		}
+		throw new Error("All retries exhausted");
 	}
 
 	public async _make_llm_request(_systemPrompt: string, _userPrompt: string): Promise<string> {
@@ -717,6 +1003,22 @@ export function applyMetaAnalysisToResults(
 	}
 
 	return resultFindings;
+}
+
+function countCharacter(value: string, target: string): number {
+	let count = 0;
+	for (const character of value) {
+		if (character === target) {
+			count += 1;
+		}
+	}
+	return count;
+}
+
+function sleep(milliseconds: number): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, milliseconds);
+	});
 }
 
 export function apply_meta_analysis_to_results(

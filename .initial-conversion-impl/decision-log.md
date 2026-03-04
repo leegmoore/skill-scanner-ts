@@ -50,3 +50,6 @@ Python signature YAML uses inline flag prefixes (for example `(?i)` in `DATA_EXF
 
 ## D-017: Stage 2B extractor tests use in-repo ZIP/TAR fixture builders (no external archive CLI dependencies)
 Added `test/helpers/archive-builders.ts` with minimal ZIP (store/deflate, symlink attrs) and TAR/TAR.GZ builders for Red tests. This avoids relying on platform tools like `zip`/`tar` binaries during Vitest runs and keeps archive fixtures deterministic across environments. Alternative considered: shelling out to system tools, rejected due portability and CI variability risk.
+
+## D-018: ContentExtractor uses synchronous in-process ZIP/TAR parsing
+Implemented archive extraction with a custom ZIP central-directory parser and TAR block parser in `content-extractor.ts` to preserve the existing synchronous analyzer API and avoid introducing additional async/decompression dependencies. This supports Stage 2B parity/test needs (ZIP store/deflate, TAR, TAR.GZ, traversal/symlink checks, nested extraction, Office entry scans). Alternatives considered: async `tar`/stream-based extraction or adding a ZIP library; both were rejected for now because they would require API shape changes or extra dependency surface during the core parity port.

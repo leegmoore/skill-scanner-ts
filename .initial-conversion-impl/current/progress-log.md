@@ -15,16 +15,18 @@
 - [x] (Phase 2, Turn 4) Stage 2B tests (Red): ported `test_bytecode_analyzer.py` into `test/core/analyzers/bytecode.test.ts` (11 tests) with source matching and stem-collision scenarios plus policy integration checks
 - [x] (Phase 2, Turn 4) Stage 2B tests (Red): ported `test_analyzability.py` into `test/core/analyzability.test.ts` (6 tests) for score/risk calculations and report serialization
 - [x] (Phase 2, Turn 4) Added archive fixture utilities in `test/helpers/archive-builders.ts` for dependency-free ZIP/TAR/TAR.GZ generation used by extractor tests
+- [x] (Phase 2, Turn 5) Stage 2B implementation (Green): implemented `src/core/file-magic.ts` with legacy magic signatures, text/code heuristics, extension family mapping, confidence-gated mismatch detection, and shebang compatibility handling
+- [x] (Phase 2, Turn 5) Stage 2B implementation (Green): implemented `src/core/analyzability.ts` (`computeAnalyzability`, `_getAnalysisMethods`, `AnalyzabilityReport.toDict`) with weighted scoring and policy-driven risk thresholds
+- [x] (Phase 2, Turn 5) Stage 2B implementation (Green): implemented `src/core/analyzers/bytecode.ts` source matching (`__pycache__`, same-dir, unique-stem fallback), `BYTECODE_NO_SOURCE` findings, and bytecode loader scaffolding
+- [x] (Phase 2, Turn 5) Stage 2B implementation (Green): implemented `src/core/extractors/content-extractor.ts` with ZIP/TAR extraction, traversal/symlink checks, zip bomb detection, nested archive recursion, Office macro/OLE checks, extracted metadata, and non-throwing cleanup
+- [x] (Phase 2, Turn 5) Verification: `bun run verify` passes (format, lint, typecheck, test)
 
 ## In Progress
-- [ ] Stage 2B implementation (Green): implement `file-magic`, `content-extractor`, `bytecode` analyzer, `analyzability`, and remaining Stage 2B check packs to satisfy new Red suites
+- [ ] Stage 2B implementation (Green): implement remaining Stage 2B check packs (`assets`, `archives`, `bytecode`, `consistency`, `analyzability`, `external-tools`, `allowed-tools`) and wire them where required
 
 ## Up Next
-- [ ] Stage 2B implementation: `src/core/file-magic.ts` parity implementation (magic signatures, extension mismatch severity rules, confidence gating, shebang compatibility policy)
-- [ ] Stage 2B implementation: `src/core/extractors/content-extractor.ts` archive extraction (ZIP/TAR), safety checks, recursive extraction, Office macro/OLE detection, and non-throwing `cleanup()`
-- [ ] Stage 2B implementation: `src/core/analyzers/bytecode.ts` source matching + bytecode comparison scaffolding parity with Python behavior
-- [ ] Stage 2B implementation: `src/core/analyzability.ts` weighted analyzability scoring + `toDict()` report shape
 - [ ] Stage 2B implementation: remaining check packs (`assets`, `archives`, `bytecode`, `consistency`, `analyzability`, `external-tools`, `allowed-tools`)
+- [ ] Stage 2B integration: confirm static analyzer orchestration includes all Stage 2B check packs with parity ordering/dedupe expectations from Python `static.py`
 - [ ] Stage 2C skeleton: PipelineAnalyzer, CommandSafety, BashTaintTracker
 - [ ] Stage 2C tests: port test_pipeline_analyzer.py, test_command_safety.py, test_bash_taint_tracker.py, test_compound_sequences.py
 - [ ] Stage 2C implementation: fill in pipeline analysis, command classification, bash taint tracking
@@ -48,9 +50,14 @@
 - `bun run verify` now fails in `bun run test` as expected for Red phase: 71 failing tests, all due Stage 2B stubs throwing `Not implemented` in `file-magic`, `content-extractor`, `bytecode`, and `analyzability`.
 - `biome lint` still reports only the 2 pre-existing `noStaticOnlyClass` warnings in `src/config/constants.ts` and `src/threats/threat-mapping.ts`; no new lint warnings introduced by this turn.
 - Commit attempt in this turn remains blocked by sandbox/git permissions: `fatal: Unable to create '/Users/leemoore/code/agent-cli-tools/skill-scanner-ts/.git/index.lock': Operation not permitted`.
+- Stage 2B Green is now passing for the four core modules: `test/core/file-magic.test.ts`, `test/core/analyzability.test.ts`, `test/core/analyzers/bytecode.test.ts`, and `test/core/extractors/content-extractor.test.ts` all pass.
+- `src/core/extractors/content-extractor.ts` now uses in-process parsers (ZIP central directory + TAR block parser) to stay synchronous with the existing API and tests; `.tar.bz2` and `.tar.xz` currently report extraction failure (unsupported compression) instead of extracting.
+- `BytecodeAnalyzer._loadPycAst()` intentionally returns parse status only (no decompilation), so `BYTECODE_SOURCE_MISMATCH` remains non-emitting without optional decompiler tooling, matching current Python behavior where decompiler deps are optional.
+- Full `bun run verify` passes after implementation; only the two pre-existing lint warnings remain.
+- Commit/staging is still blocked in this sandbox (`git add -A` fails with `fatal: Unable to create '/Users/leemoore/code/agent-cli-tools/skill-scanner-ts/.git/index.lock': Operation not permitted`), so changes are left uncommitted for orchestrator pickup.
 
 ## Next Turn Goal
-Start Stage 2B implementation (Green): implement `file-magic` first and get `test/core/file-magic.test.ts` passing, then implement `analyzability` and `bytecode` modules, and finally `content-extractor`; finish by driving failing-count down from the 71 Red failures.
+Finish Stage 2B by implementing the remaining check packs and integrating them into static analysis flow with Python-parity ordering, then begin Stage 2C skeleton + Red test port for pipeline analysis.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

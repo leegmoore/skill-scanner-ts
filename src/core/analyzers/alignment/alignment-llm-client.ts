@@ -34,7 +34,8 @@ export class AlignmentLLMClient {
 		this.maxTokens = options.maxTokens ?? 4_096;
 		this.timeout = options.timeout ?? 120;
 
-		if (this.apiKey === null && !this._isBedrockModel(this.model)) {
+		const hasApiKey = typeof this.apiKey === "string" && this.apiKey.trim().length > 0;
+		if (!hasApiKey && !this._isBedrockModel(this.model)) {
 			throw new Error("LLM provider API key is required for alignment verification");
 		}
 	}

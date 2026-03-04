@@ -89,3 +89,6 @@ Completed `MetaAnalyzer` runtime path (`analyzeWithFindings`, `_makeLlmRequest`,
 
 ## D-030: Stage 4B cloud analyzer sync entrypoints remain fire-and-return wrappers until orchestrator async wiring lands
 `AIDefenseAnalyzer.analyze()` is implemented as a sync-compatible wrapper (`void analyzeAsync(skill); return []`) even though real cloud work runs in `analyzeAsync()`. This mirrors current TS LLM/meta analyzer patterns and avoids cross-cutting analyzer-interface changes before Stage 4C orchestrator wiring is ported. Alternative considered: changing `analyze()` to return a Promise directly for cloud analyzers; rejected for now to avoid mixed callsite behavior before scanner orchestration is fully migrated.
+
+## D-031: AlignmentLLMClient treats empty API keys as missing for non-Bedrock models
+Updated `AlignmentLLMClient` constructor validation to reject empty/whitespace API keys (not just `null`) unless the model is Bedrock, matching Python's truthiness check (`if not self._api_key and not bedrock`). This closes a parity gap where `SKILL_SCANNER_LLM_API_KEY=""` previously bypassed validation in TS. Alternative considered: allowing empty strings and relying on provider-side auth errors, rejected because Python fails fast at initialization.

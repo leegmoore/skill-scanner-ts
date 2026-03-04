@@ -13,14 +13,14 @@
 - [x] (Turn 36) Stage 4B implementation slice 3 (Green): completed `MetaAnalyzer` async runtime flow in `src/core/analyzers/meta.ts` (`analyzeWithFindings`, `_makeLlmRequest`, `_coverRemainingFindings`, detailed meta prompt body, env fallback config, retry/backoff, truncated JSON recovery), and expanded `test/core/analyzers/meta.test.ts` with runtime/follow-up/failure coverage; suite now 13 tests and green
 - [x] (Turn 36) Stage 4B cloud/alignment de-stub (Green): implemented non-throwing runtime behavior for `src/core/analyzers/aidefense.ts` and alignment module tree (`alignment-prompt-builder`, `alignment-response-validator`, `alignment-llm-client`, `threat-vulnerability-classifier`, `alignment-orchestrator`) with Python-parity mappings, prompt assembly, response validation, retry logic, and classification plumbing
 - [x] (Turn 36) Full quality gate re-verified after cloud/alignment implementation: `bun run verify` passes (format:check, lint, typecheck, all tests)
+- [x] (Turn 37) Stage 4B tests (Red→Green): added dedicated TS suites `test/core/analyzers/aidefense.test.ts` (16 tests) and `test/core/analyzers/alignment.test.ts` (16 tests) covering AI Defense init/payload/request/retry/finding mapping paths and alignment prompt/validator/client/classifier/orchestrator flows with mocked boundaries
+- [x] (Turn 37) Stage 4B parity hardening: updated `AlignmentLLMClient` constructor to treat empty/whitespace API keys as missing (Python parity `if not api_key`) while preserving Bedrock no-key allowance; alignment/aidefense suites now green
+- [x] (Turn 37) Full quality gate re-verified after Stage 4B test hardening: `bun run verify` passes (format:check, lint, typecheck, all tests; long `yara-scanner` suite completes in ~60s)
 
 ## In Progress
-- [ ] Stage 4B implementation (Green): harden cloud/analyzer parity with dedicated Red/Green tests for `AIDefenseAnalyzer` + alignment modules
+- [ ] Stage 4C skeleton: `SkillScanner` orchestrator + `AnalyzerFactory` compile-safe scaffolding and exports
 
 ## Up Next
-- [ ] Stage 4B tests (Red): port `test_aidefense_analyzer.py` and alignment-focused behavioral tests to TS with mocked network/LLM boundaries
-- [ ] Stage 4B implementation (Green): tighten `AIDefenseAnalyzer`/alignment parity based on new Red suites (payload shape, retry/error edge cases, conversion helpers)
-- [ ] Stage 4C skeleton: SkillScanner orchestrator, AnalyzerFactory
 - [ ] Stage 4C tests (Red): port from `test_scanner.py`, `test_integration.py`, `test_policy_integration.py`
 - [ ] Stage 4C implementation (Green): two-phase execution, enrichment pipeline, directory scan, content-only path
 
@@ -68,9 +68,15 @@
 - Alignment module stubs replaced with working implementations: prompt builder (embedded fallback template + context evidence blocks), response validator, LLM client (AI SDK request + retries), threat/vuln classifier, and orchestrator stats flow
 - `AIDefenseAnalyzer.analyze()` remains a fire-and-return sync wrapper (`void analyzeAsync(...)` then `[]`) to preserve current sync analyzer contract; orchestrator should use `analyzeAsync()` for actual cloud findings
 - Attempted `git add -A && git commit` again this turn; sandbox still blocks `.git/index.lock` writes (`Operation not permitted`), so changes remain uncommitted
+- Turn 37 updates:
+- Added dedicated Stage 4B TS suites:
+- `test/core/analyzers/aidefense.test.ts` (16 tests) covering init/env fallback, header/client reuse, rules/payload shaping, prompt/code analysis mapping, pre-configured-rules 400 fallback, auth failures, sync-wrapper behavior, conversion + deterministic IDs
+- `test/core/analyzers/alignment.test.ts` (16 tests) covering anti-injection delimiter formatting, prompt truncation limits, response validation/markdown JSON extraction, alignment LLM retry behavior, classifier parsing guards, and orchestrator stats/classification paths
+- `AlignmentLLMClient` now rejects empty-string API keys for non-Bedrock models (parity with Python truthiness check)
+- `bun run verify` is green after these changes; note `test/rules/yara-scanner.test.ts` is the long pole (~60s) before final completion output appears
 
 ## Next Turn Goal
-- Stage 4B continuation: port/enable dedicated TS tests for `AIDefenseAnalyzer` + alignment modules, close any parity gaps found by those Red suites, and keep `bun run verify` green before starting Stage 4C skeleton.
+- Start Stage 4C skeleton: scaffold `src/core/scanner.ts` and `src/core/analyzer-factory.ts` with compile-safe method shells and wiring, then run `bun run typecheck`/`bun run verify` to keep the baseline green before porting Stage 4C Red suites.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

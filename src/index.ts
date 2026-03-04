@@ -114,6 +114,22 @@ export {
 
 export { SkillLoader, loadSkill } from "./core/loader.js";
 export {
+	AnalyzerFactory,
+	buildAnalyzers,
+	build_analyzers,
+	buildCoreAnalyzers,
+	build_core_analyzers,
+	buildOptionalAnalyzers,
+	build_optional_analyzers,
+} from "./core/analyzer-factory.js";
+export {
+	SkillScanner,
+	scanDirectory,
+	scan_directory,
+	scanSkill,
+	scan_skill,
+} from "./core/scanner.js";
+export {
 	CommandRisk,
 	evaluateCommand,
 	evaluate_command,
@@ -354,6 +370,12 @@ export type {
 export type { BytecodeAnalyzerOptions } from "./core/analyzers/bytecode.js";
 export type { BehavioralAnalyzerOptions } from "./core/analyzers/behavioral.js";
 export type {
+	AnalyzerFactoryOptions,
+	BuildAnalyzersOptions,
+	BuildCoreAnalyzersOptions,
+	BuildOptionalAnalyzersOptions,
+} from "./core/analyzer-factory.js";
+export type {
 	AIDefenseAnalyzerOptions,
 	AIDefenseRule,
 } from "./core/analyzers/aidefense.js";
@@ -369,6 +391,11 @@ export type {
 	MetaAnalysisResultOptions,
 	MetaAnalyzerOptions,
 } from "./core/analyzers/meta.js";
+export type {
+	ScanDirectoryFunctionOptions,
+	ScanSkillFunctionOptions,
+	SkillScannerOptions,
+} from "./core/scanner.js";
 export type {
 	CommandNode,
 	PipelineAnalyzerOptions,

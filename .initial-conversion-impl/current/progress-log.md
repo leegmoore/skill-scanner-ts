@@ -16,13 +16,16 @@
 - [x] (Turn 37) Stage 4B tests (Red→Green): added dedicated TS suites `test/core/analyzers/aidefense.test.ts` (16 tests) and `test/core/analyzers/alignment.test.ts` (16 tests) covering AI Defense init/payload/request/retry/finding mapping paths and alignment prompt/validator/client/classifier/orchestrator flows with mocked boundaries
 - [x] (Turn 37) Stage 4B parity hardening: updated `AlignmentLLMClient` constructor to treat empty/whitespace API keys as missing (Python parity `if not api_key`) while preserving Bedrock no-key allowance; alignment/aidefense suites now green
 - [x] (Turn 37) Full quality gate re-verified after Stage 4B test hardening: `bun run verify` passes (format:check, lint, typecheck, all tests; long `yara-scanner` suite completes in ~60s)
+- [x] (Turn 38) Stage 4C skeleton (Green): added compile-safe scaffolding for `src/core/analyzer-factory.ts` (`AnalyzerFactory`, build option types, camel/snake wrappers, top-level factory helpers) and `src/core/scanner.ts` (`SkillScanner` class shell, scanner/factory option types, camel/snake wrappers, convenience scan helpers); main orchestration methods currently throw `new Error("Not implemented")`
+- [x] (Turn 38) Stage 4C export wiring: updated `src/index.ts` runtime/type exports for scanner + analyzer-factory surfaces so downstream tests can import new APIs directly
+- [x] (Turn 38) Full quality gate re-verified after Stage 4C scaffold: `bun run verify` passes (format:check, lint with existing info-level advisories in alignment/aidefense only, typecheck, all tests)
 
 ## In Progress
-- [ ] Stage 4C skeleton: `SkillScanner` orchestrator + `AnalyzerFactory` compile-safe scaffolding and exports
+- [ ] Stage 4C tests (Red): port `test_scanner.py`, `test_integration.py`, `test_policy_integration.py`, and `test_static_policy_integration.py` into TS suites that compile/run against scanner stubs
 
 ## Up Next
-- [ ] Stage 4C tests (Red): port from `test_scanner.py`, `test_integration.py`, `test_policy_integration.py`
-- [ ] Stage 4C implementation (Green): two-phase execution, enrichment pipeline, directory scan, content-only path
+- [ ] Stage 4C implementation (Green): fill `scanner.ts` + `analyzer-factory.ts` stubs (two-phase orchestration, enrichment context, content-only path, directory scan/report aggregation, policy/dedupe hooks)
+- [ ] Stage 4C parity hardening: ensure scanner implementation calls async analyzer paths (`analyzeAsync`/`analyzeWithFindings`) where available while preserving sync analyzer compatibility
 
 ## Notes to Self
 - D-004: LLM abstraction uses Vercel AI SDK v6+ with `generateText` + `Output.object()` (not deprecated `generateObject()`)
@@ -74,9 +77,17 @@
 - `test/core/analyzers/alignment.test.ts` (16 tests) covering anti-injection delimiter formatting, prompt truncation limits, response validation/markdown JSON extraction, alignment LLM retry behavior, classifier parsing guards, and orchestrator stats/classification paths
 - `AlignmentLLMClient` now rejects empty-string API keys for non-Bedrock models (parity with Python truthiness check)
 - `bun run verify` is green after these changes; note `test/rules/yara-scanner.test.ts` is the long pole (~60s) before final completion output appears
+- Turn 38 updates:
+- Added new Stage 4C scaffold files:
+- `src/core/analyzer-factory.ts` with typed option interfaces (`BuildCoreAnalyzersOptions`, `BuildOptionalAnalyzersOptions`, `BuildAnalyzersOptions`), `AnalyzerFactory` method shells, and top-level helper exports (`buildCoreAnalyzers`, `buildOptionalAnalyzers`, `buildAnalyzers`) plus snake_case parity wrappers
+- `src/core/scanner.ts` with `SkillScanner` shell (policy/config/analyzers/loader/extractor/factory fields), scan/orchestration helper method stubs, snake_case parity wrappers, and convenience module-level scan functions
+- Updated `src/index.ts` to export new scanner/factory runtime APIs and type surfaces for Stage 4C test imports
+- `bun run typecheck` and `bun run verify` both pass after scaffold wiring
+- Current lint output during verify includes only pre-existing info-level suggestions in alignment/aidefense modules; no new scanner/factory lint warnings remain
+- Attempted `git add -A && git commit -m "implementor: scaffold stage 4c scanner and analyzer factory"`; sandbox still blocks `.git/index.lock` writes (`Operation not permitted`), so changes remain uncommitted in this session
 
 ## Next Turn Goal
-- Start Stage 4C skeleton: scaffold `src/core/scanner.ts` and `src/core/analyzer-factory.ts` with compile-safe method shells and wiring, then run `bun run typecheck`/`bun run verify` to keep the baseline green before porting Stage 4C Red suites.
+- Complete Stage 4C Red phase by porting scanner/integration/policy integration tests from Python into TS (`test/core/scanner*.test.ts`), ensuring they compile and fail due current Stage 4C stubs rather than missing types/imports.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

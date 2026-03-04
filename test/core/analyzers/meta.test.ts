@@ -263,6 +263,27 @@ describe("MetaAnalyzer budget policy behavior", () => {
 });
 
 describe("MetaAnalyzer runtime orchestration", () => {
+	test("analyze() warns and returns [] when called directly", () => {
+		const analyzer = new MetaAnalyzer({ apiKey: "test-key" });
+		const skill = new Skill({
+			directory: "/tmp/meta-direct",
+			manifest: new SkillManifest({ name: "meta-direct", description: "Direct analyze call" }),
+			skillMdPath: "/tmp/meta-direct/SKILL.md",
+			instructionBody: "test",
+			files: [],
+			referencedFiles: [],
+		});
+		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		const result = analyzer.analyze(skill);
+
+		expect(result).toEqual([]);
+		expect(warnSpy).toHaveBeenCalledTimes(1);
+		expect(warnSpy.mock.calls[0]?.[0]).toContain("MetaAnalyzer.analyze() was called directly");
+		expect(warnSpy.mock.calls[0]?.[0]).toContain("meta-direct");
+		warnSpy.mockRestore();
+	});
+
 	test("returns SAFE assessment when there are no findings", async () => {
 		const analyzer = new MetaAnalyzer({ apiKey: "test-key" });
 		const skill = new Skill({

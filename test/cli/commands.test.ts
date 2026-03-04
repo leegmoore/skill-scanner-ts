@@ -84,6 +84,21 @@ describe("scan command output formats", () => {
 		expect(Array.isArray(payload.findings)).toBe(true);
 	});
 
+	test("when multiple format flags are set, json takes precedence", async () => {
+		const result = await runCommand(scanCommand as never, {
+			path: SAFE_SKILL,
+			json: true,
+			sarif: true,
+			markdown: true,
+		});
+
+		expect(result.code).toBe(0);
+		const payload = JSON.parse(result.stdout) as Record<string, unknown>;
+		expect(payload.skill_name).toBe("simple-formatter");
+		expect(payload).toHaveProperty("findings");
+		expect(payload).not.toHaveProperty("runs");
+	});
+
 	test("outputs valid SARIF with --sarif", async () => {
 		const result = await runCommand(scanCommand as never, { path: SAFE_SKILL, sarif: true });
 

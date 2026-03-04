@@ -104,4 +104,50 @@ describe("analyzer-factory full analyzer list", () => {
 		expect(names).toContain("static_analyzer");
 		expect(names).toContain("trigger_analyzer");
 	});
+
+	test("llmProvider selects provider-specific default model in llm analyzer", () => {
+		const policy = ScanPolicy.default();
+		const analyzers = buildAll(policy, {
+			useLlm: true,
+			llmApiKey: "test-key",
+			llmProvider: "openai",
+		});
+
+		const llmAnalyzer = analyzers.find((analyzer) => analyzer.getName() === "llm_analyzer") as
+			| { model: string }
+			| undefined;
+		expect(llmAnalyzer).toBeDefined();
+		expect(llmAnalyzer?.model).toBe("gpt-4o");
+	});
+
+	test("llmMaxTokens overrides policy maxOutputTokens", () => {
+		const policy = ScanPolicy.default();
+		policy.llmAnalysis.maxOutputTokens = 4_096;
+		const analyzers = buildAll(policy, {
+			useLlm: true,
+			llmApiKey: "test-key",
+			llmMaxTokens: 32_768,
+		});
+
+		const llmAnalyzer = analyzers.find((analyzer) => analyzer.getName() === "llm_analyzer") as
+			| { maxTokens: number }
+			| undefined;
+		expect(llmAnalyzer).toBeDefined();
+		expect(llmAnalyzer?.maxTokens).toBe(32_768);
+	});
+
+	test("llmConsensusRuns is forwarded to llm analyzer", () => {
+		const policy = ScanPolicy.default();
+		const analyzers = buildAll(policy, {
+			useLlm: true,
+			llmApiKey: "test-key",
+			llmConsensusRuns: 3,
+		});
+
+		const llmAnalyzer = analyzers.find((analyzer) => analyzer.getName() === "llm_analyzer") as
+			| { consensusRuns: number }
+			| undefined;
+		expect(llmAnalyzer).toBeDefined();
+		expect(llmAnalyzer?.consensusRuns).toBe(3);
+	});
 });

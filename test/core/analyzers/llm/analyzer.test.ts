@@ -158,6 +158,47 @@ describe("LLMAnalyzer enrichment and orchestration", () => {
 		expect(findings[0]?.filePath).toBe("scripts/main.py");
 		expect(findings[0]?.lineNumber).toBe(2);
 	});
+
+	test("analyzeAsync emits LLM_ANALYSIS_FAILED finding and records lastError on exceptions", async () => {
+		const analyzer = new LLMAnalyzer({ apiKey: "test-key" });
+		const skill = createSkill({ "scripts/main.py": "print('ok')\n" });
+		const requestSpy = vi
+			.spyOn(analyzer.requestHandler, "makeRequest")
+			.mockRejectedValue(new Error("connection refused"));
+
+		const findings = await analyzer.analyzeAsync(skill);
+		const failure = findings.find((finding) => finding.ruleId === "LLM_ANALYSIS_FAILED");
+
+		expect(failure).toBeDefined();
+		expect(failure?.severity).toBe("INFO");
+		expect(failure?.description).toContain("connection refused");
+		expect(failure?.analyzer).toBe("llm");
+		expect(failure?.metadata.error).toBe("connection refused");
+		expect(failure?.metadata.llm_model).toBe(analyzer.model);
+		expect(analyzer.lastError).toBe("connection refused");
+		requestSpy.mockRestore();
+	});
+
+	test("analyzeAsync clears lastError after a successful request", async () => {
+		const analyzer = new LLMAnalyzer({ apiKey: "test-key" });
+		const skill = createSkill({ "scripts/main.py": "print('ok')\n" });
+		const requestSpy = vi.spyOn(analyzer.requestHandler, "makeRequest");
+
+		requestSpy.mockRejectedValueOnce(new Error("temporary failure"));
+		await analyzer.analyzeAsync(skill);
+		expect(analyzer.lastError).toBe("temporary failure");
+
+		requestSpy.mockResolvedValueOnce(
+			JSON.stringify({
+				findings: [],
+				overall_assessment: "safe",
+				primary_threats: [],
+			}),
+		);
+		await analyzer.analyzeAsync(skill);
+		expect(analyzer.lastError).toBeNull();
+		requestSpy.mockRestore();
+	});
 });
 
 describe("LLMAnalyzer path helpers", () => {

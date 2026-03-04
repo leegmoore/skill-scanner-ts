@@ -4,6 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { BaseAnalyzer } from "../../src/core/analyzers/base.js";
 import { CrossSkillScanner } from "../../src/core/analyzers/cross-skill.js";
+import { MetaAnalyzer } from "../../src/core/analyzers/meta.js";
 import {
 	SkillScanner,
 	scanDirectory as convenienceScanDirectory,
@@ -78,6 +79,29 @@ function makeFinding(options: {
 }
 
 describe("SkillScanner basic scanning", () => {
+	test("warns when meta analyzer is passed directly in analyzer list", () => {
+		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		new SkillScanner({
+			analyzers: [new StubAnalyzer("stub", []), new MetaAnalyzer({ apiKey: "test-key" })],
+		});
+
+		expect(warnSpy).toHaveBeenCalledTimes(1);
+		expect(warnSpy.mock.calls[0]?.[0]).toContain("MetaAnalyzer was passed in the analyzers list");
+		warnSpy.mockRestore();
+	});
+
+	test("does not warn when meta analyzer is absent", () => {
+		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		new SkillScanner({
+			analyzers: [new StubAnalyzer("stub", [])],
+		});
+
+		expect(warnSpy).not.toHaveBeenCalled();
+		warnSpy.mockRestore();
+	});
+
 	test("scanSkill returns results for a single skill", async () => {
 		const scanner = new SkillScanner();
 		const result = await scanner.scanSkill(SAFE_SKILL_DIR);

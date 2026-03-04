@@ -155,6 +155,28 @@ describe("Finding model", () => {
 });
 
 describe("ScanResult model", () => {
+	test("toDict includes analyzers_failed when populated", () => {
+		const result = new ScanResult({
+			skillName: "analyzer-failure",
+			skillDirectory: "/tmp/analyzer-failure",
+			analyzersFailed: [{ analyzer: "llm_analyzer", error: "connection refused" }],
+		});
+
+		const payload = asRecord(result.toDict());
+		expect(payload).toHaveProperty("analyzers_failed");
+		expect(payload.analyzers_failed).toEqual([{ analyzer: "llm_analyzer", error: "connection refused" }]);
+	});
+
+	test("toDict omits analyzers_failed when empty", () => {
+		const result = new ScanResult({
+			skillName: "no-failures",
+			skillDirectory: "/tmp/no-failures",
+		});
+
+		const payload = asRecord(result.toDict());
+		expect(payload).not.toHaveProperty("analyzers_failed");
+	});
+
 	test("isSafe false when high or critical exists", () => {
 		const result = new ScanResult({
 			skillName: "unsafe-skill",

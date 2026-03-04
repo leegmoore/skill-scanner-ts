@@ -261,7 +261,9 @@ export class MetaAnalyzer extends BaseAnalyzer {
 	}
 
 	public analyze(_skill: Skill): FindingType[] {
-		void _skill;
+		console.warn(
+			`MetaAnalyzer.analyze() was called directly for skill '${_skill.name}'. Use analyzeWithFindings() for proper meta-analysis.`,
+		);
 		return [];
 	}
 

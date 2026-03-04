@@ -10,14 +10,14 @@
 - [x] (Turn 44) Stage 5C parity utility (Skeleton→Red→Green): added `src/parity/compare-scan-results.ts` (+ `src/parity/index.ts`) with path normalization, finding tuple normalization, tuple sorting, and strict multiset parity diffing; exported via `src/index.ts`; added parity tests in `test/parity/*`; full `bun run verify` passed.
 - [x] (Turn 44) Stage 5C fixture scaffolding: copied parity skill fixtures into `test/fixtures/skills/parity/{safe,malicious}/...` from Python evals (excluding `_expected.json`) and added baseline-loading harness fixture `test/fixtures/parity/python-baselines/sample-scan.json`.
 - [x] (Turn 45) Stage 5C regression tests (Red→Green): ported high-value `test_e2e.py` CLI policy coverage + `test_robustness_features.py` loader/report/scanner coverage into `test/cli/policy-e2e.test.ts` and `test/core/robustness-features.test.ts`; validated full `bun run verify` remains green (746 tests passing).
+- [x] (Turn 46) Stage 5C issue-fix regressions (Red→Green): ported runtime slices from `test_issue_fixes.py` and CLI/config slices from `test_cli_tui_api_fixes.py` into existing TS suites (`test/core/analyzers/meta.test.ts`, `test/core/scanner.test.ts`, `test/types/models.test.ts`, `test/core/analyzers/llm/analyzer.test.ts`, `test/core/analyzer-factory.test.ts`, `test/cli/commands.test.ts`), then implemented warning parity behavior in `src/core/analyzers/meta.ts` and `src/core/scanner.ts`; full `bun run verify` passed (757 tests).
 
 ## In Progress
-- [ ] Stage 5C tests: port remaining cross-cutting suites (`test_bug_fixes.py`, `test_issue_fixes.py`, CLI-only slices from `test_cli_tui_api_fixes.py`) after current e2e/robustness additions
+- [ ] Stage 5C tests: port remaining `test_bug_fixes.py` runtime slices that are not source-text assertions and verify they map to current TS behavior
 
 ## Up Next
-- [ ] Stage 5C tests (Red): port `test_issue_fixes.py` slices not yet covered (meta warning semantics, `analyzers_failed` shape assertions, CLI edge cases compatible with citty design)
-- [ ] Stage 5C tests (Red): port remaining `test_bug_fixes.py` runtime regressions not already represented (avoid source-code-text-only checks)
-- [ ] Stage 5C tests (Red): port CLI-only relevant slices from `test_cli_tui_api_fixes.py` that map to current TS CLI/config surface
+- [ ] Stage 5C tests (Red): port remaining `test_bug_fixes.py` runtime checks that still add value (for example loader/file-size/file-type and policy threshold regressions) while skipping Python source-text inspection tests
+- [ ] Stage 5C parity: decide whether to keep synthetic Python baseline fixture or generate real Python baselines once `yara_x` environment is available (Q-001 still open)
 - [ ] Stage 5C implementation (Green): resolve parity gaps found by new Stage 5C regression tests
 
 ## Notes to Self
@@ -54,13 +54,23 @@
 - New Stage 5C regression ports in Turn 45:
 - `test/core/robustness-features.test.ts` covers lenient loader behavior, `Report.skillsSkipped` serialization, and `scanDirectory` skipped-skill tracking in strict vs lenient modes.
 - `test/cli/policy-e2e.test.ts` covers preset JSON output validity, strict-vs-permissive finding count ordering, policy-file disabled rules, policy-file severity overrides, and invalid policy file exit behavior.
+- New Stage 5C regression ports in Turn 46:
+- `test/core/analyzers/meta.test.ts` now enforces issue-#41 parity semantics: `MetaAnalyzer.analyze()` warns and returns `[]`.
+- `test/core/scanner.test.ts` now enforces scanner-construction warning when `meta_analyzer` is injected directly into analyzer list.
+- `test/types/models.test.ts` now asserts `ScanResult.toDict()` includes `analyzers_failed` only when populated.
+- `test/core/analyzers/llm/analyzer.test.ts` now asserts `LLM_ANALYSIS_FAILED` finding metadata and `lastError` clear-on-success behavior.
+- `test/core/analyzer-factory.test.ts` now asserts forwarding of `llmProvider`, `llmMaxTokens`, and `llmConsensusRuns`.
+- `test/cli/commands.test.ts` now asserts deterministic format precedence when multiple format flags are passed (`json` wins).
+- Runtime changes for Turn 46:
+- `MetaAnalyzer.analyze()` emits a direct-use warning via `console.warn(...)` and preserves backward-compatible `[]` return.
+- `SkillScanner` constructor now warns once when `meta_analyzer` is present in explicitly provided analyzer lists.
 - Note: gray-matter malformed-frontmatter behavior differs from Python’s YAML parser message shape; strict-failure test asserts failure semantics without overfitting to exact wording.
 - Local environment note: `git add`/`git commit` currently fails in this sandbox with `.git/index.lock: Operation not permitted`, so commit step may need orchestrator-side handling.
 - Parity fixture tree is now under `test/fixtures/skills/parity/` with safe + malicious samples (including eicar binary fixture); `_expected.json` files intentionally excluded from scanned fixture contents.
 - Attempting to run Python CLI for baseline generation currently fails locally due missing Python dependency `yara_x` (`ModuleNotFoundError`), so the new baseline harness currently uses a synthetic Python-style JSON fixture. Revisit real baseline generation once Python env is provisioned.
 
 ## Next Turn Goal
-- Continue Stage 5C by porting `test_issue_fixes.py` and `test_bug_fixes.py` runtime regressions that still map to TS behavior, then fix any failing gaps and keep full `bun run verify` green.
+- Finish Stage 5C by porting any remaining high-value runtime regressions from `test_bug_fixes.py` (non source-text), then close the parity-baseline decision in Q-001 and keep full `bun run verify` green.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

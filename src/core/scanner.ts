@@ -183,6 +183,12 @@ export class SkillScanner {
 				useAidefense: this.config.enableAidefense ?? false,
 				aidefenseApiKey: this.config.aidefenseApiKey ?? null,
 			});
+
+		if (this.analyzers.some((analyzer) => analyzer.getName() === "meta_analyzer")) {
+			console.warn(
+				"MetaAnalyzer was passed in the analyzers list. SkillScanner runs meta analysis as a second pass; prefer providing it via scanner orchestration instead of direct analyzer injection.",
+			);
+		}
 	}
 
 	public async scanSkill(

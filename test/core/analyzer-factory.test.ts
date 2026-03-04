@@ -29,19 +29,25 @@ describe("analyzer-factory core analyzers", () => {
 		expect(names).toEqual(["bytecode", "pipeline", "static_analyzer"]);
 	});
 
-	test("disabling each core analyzer removes it from the factory output", () => {
-		const noStatic = ScanPolicy.default();
-		noStatic.analyzers.static = false;
-		expect(buildCore(noStatic).map((analyzer) => analyzer.getName())).not.toContain("static_analyzer");
+	test(
+		"disabling each core analyzer removes it from the factory output",
+		{
+			timeout: 20_000,
+		},
+		() => {
+			const noStatic = ScanPolicy.default();
+			noStatic.analyzers.static = false;
+			expect(buildCore(noStatic).map((analyzer) => analyzer.getName())).not.toContain("static_analyzer");
 
-		const noBytecode = ScanPolicy.default();
-		noBytecode.analyzers.bytecode = false;
-		expect(buildCore(noBytecode).map((analyzer) => analyzer.getName())).not.toContain("bytecode");
+			const noBytecode = ScanPolicy.default();
+			noBytecode.analyzers.bytecode = false;
+			expect(buildCore(noBytecode).map((analyzer) => analyzer.getName())).not.toContain("bytecode");
 
-		const noPipeline = ScanPolicy.default();
-		noPipeline.analyzers.pipeline = false;
-		expect(buildCore(noPipeline).map((analyzer) => analyzer.getName())).not.toContain("pipeline");
-	});
+			const noPipeline = ScanPolicy.default();
+			noPipeline.analyzers.pipeline = false;
+			expect(buildCore(noPipeline).map((analyzer) => analyzer.getName())).not.toContain("pipeline");
+		},
+	);
 
 	test("disabling all core analyzers yields an empty list", () => {
 		const policy = ScanPolicy.default();

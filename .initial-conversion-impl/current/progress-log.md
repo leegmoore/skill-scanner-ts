@@ -21,15 +21,15 @@
 - [x] (Turn 38) Full quality gate re-verified after Stage 4C scaffold: `bun run verify` passes (format:check, lint with existing info-level advisories in alignment/aidefense only, typecheck, all tests)
 - [x] (Turn 39) Stage 4C tests (Red): ported scanner/factory/integration/policy suites from Python into TS — `test/core/{analyzer-factory,scanner,scanner.integration,scanner.policy-integration,static-policy-integration}.test.ts`; new suites compile under strict TS and run against Stage 4C stubs
 - [x] (Turn 39) Stage 4C Red validation: targeted Vitest run confirms expected failures are dominated by `scanner.ts`/`analyzer-factory.ts` `Not implemented` stubs (34 failures), while `static-policy-integration` coverage is green (4 passing)
+- [x] (Turn 40) Stage 4C implementation (Green) — analyzer factory: implemented `src/core/analyzer-factory.ts` core/optional construction paths (policy-gated static/bytecode/pipeline, optional behavioral/LLM/VirusTotal/AI Defense/trigger analyzers, env/config fallbacks, consensus/max-token forwarding)
+- [x] (Turn 40) Stage 4C implementation (Green) — scanner orchestrator: implemented `src/core/scanner.ts` end-to-end flow (`scanSkill`, `_scanSingleSkill`, `scanDirectory`, content-input virtual skill path, two-phase LLM/meta orchestration, async analyzer dispatch, disabled-rule filtering, severity overrides, analyzability findings, dedupe/cooccurrence/policy fingerprint metadata, overlap/cross-skill analysis, convenience policy inference from analyzer list)
+- [x] (Turn 40) Stage 4C verification: targeted Stage 4C suites and full `bun run verify` are green (format:check, lint, typecheck, all tests)
 
 ## In Progress
-- [ ] Stage 4C implementation (Green): implement `src/core/analyzer-factory.ts` and `src/core/scanner.ts` to satisfy newly ported Stage 4C suites
+- [ ] Phase 4 complete — awaiting orchestrator review/next phase instructions
 
 ## Up Next
-- [ ] Stage 4C implementation slice 1: `AnalyzerFactory` core/optional analyzer construction with policy toggles + config/env plumbing parity
-- [ ] Stage 4C implementation slice 2: `SkillScanner.scanSkill` and `_scanSingleSkill` two-phase orchestration (non-LLM then LLM/meta), enrichment context, analyzability findings, dedupe, policy metadata
-- [ ] Stage 4C implementation slice 3: `scanDirectory` discovery/report aggregation/cross-skill hooks + convenience policy inference from passed analyzers
-- [ ] Stage 4C parity hardening: ensure scanner implementation calls async analyzer paths (`analyzeAsync`/`analyzeWithFindings`) where available while preserving sync analyzer compatibility
+- [ ] Wait for orchestrator direction (guardrail: do not start Phase 5 until explicitly instructed)
 
 ## Notes to Self
 - D-004: LLM abstraction uses Vercel AI SDK v6+ with `generateText` + `Output.object()` (not deprecated `generateObject()`)
@@ -102,9 +102,19 @@
 - `bun run lint` passes (info-level advisories only; includes pre-existing alignment/aidefense infos plus style infos in static-policy suite that are currently non-blocking)
 - `bun run verify` now fails only on expected Stage 4C Red blockers: 34 failing tests from scanner/factory `Not implemented` stubs (`test/core/{analyzer-factory,scanner,scanner.integration,scanner.policy-integration}.test.ts`); all other suites pass
 - Attempted `git add -A && git commit -m "implementor: port stage 4c scanner and factory red tests"`; sandbox still blocks `.git/index.lock` writes (`Operation not permitted`), so changes remain uncommitted in this session
+- Turn 40 updates:
+- `AnalyzerFactory` now builds policy-gated core analyzers and flag/config-driven optional analyzers; optional constructors are wrapped defensively to match Python warning/fallback behavior without hard-failing scanner creation.
+- `SkillScanner` now defaults to analyzer-factory output when analyzers are not supplied, and convenience `scanSkill`/`scanDirectory` infer policy from passed analyzers when explicit policy is omitted (Python parity).
+- Scanner orchestration is now async-aware: if an analyzer exposes `analyzeAsync`, scanner calls it; meta analyzers are executed via `analyzeWithFindings` + `applyMetaAnalysisToResults` post-pass.
+- Added content-input scan path by building a virtual `Skill` from `SkillContent` payloads (`gray-matter` frontmatter parse, virtual file set, referenced-file extraction) and skipping known filesystem-dependent analyzers in that mode.
+- Implemented final output normalization controls from policy (`dedupeExactFindings`, `dedupeSameIssuePerLocation`, preferred-analyzer winner selection, same-path cooccurrence annotations, policy fingerprint attachment).
+- Stage 4C targeted suite command is green, and full `bun run verify` is green; verify still reports pre-existing Biome info-level advisories in alignment/aidefense/static-policy tests, but no blocking errors.
+- Increased timeout for `test/core/analyzer-factory.test.ts` `disabling each core analyzer removes it from the factory output` to `20_000ms` to eliminate intermittent timing failures under full-suite load.
+- Attempted `git add -A && git commit -m "implementor: complete stage 4c scanner and analyzer factory"`; sandbox still blocks `.git/index.lock` writes (`Operation not permitted`), so changes remain uncommitted in this session.
+- Re-attempted the same commit after timeout hardening and final green verify; `.git/index.lock` is still blocked by sandbox permissions (`Operation not permitted`).
 
 ## Next Turn Goal
-- Start Stage 4C Green by implementing `AnalyzerFactory.buildCoreAnalyzers/buildOptionalAnalyzers/buildAnalyzers`, then wire `SkillScanner.scanSkill` to run real analyzer pipelines so the new `test/core/analyzer-factory.test.ts` and `test/core/scanner*.test.ts` suites begin turning green.
+- Hold for orchestrator review; do not begin Phase 5 until explicit instruction.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

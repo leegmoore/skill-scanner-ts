@@ -35,12 +35,17 @@
 - [x] (Phase 3, Turn 9) Stage 3A skeleton (compile green): added parser/semantic scaffolding modules `src/analysis/parser/tree-sitter-setup.ts`, `src/analysis/parser/python-parser.ts`, `src/analysis/context-extractor.ts`, `src/analysis/semantic/name-resolver.ts`, `src/analysis/semantic/type-analyzer.ts` with parity-oriented interfaces and `Not implemented` stubs
 - [x] (Phase 3, Turn 9) Stage 3A skeleton wiring: exported new analysis classes/types from `src/index.ts` for downstream Stage 3 modules/tests
 - [x] (Phase 3, Turn 9) Verification: `bun run verify` passes (format:check, lint, typecheck, test)
+- [x] (Phase 3, Turn 10) Stage 3A tests (Red): ported parser/setup/context suites into `test/analysis/parser/tree-sitter-setup.test.ts`, `test/analysis/parser/python-parser.test.ts`, and `test/analysis/context-extractor.test.ts`
+- [x] (Phase 3, Turn 10) Stage 3A Red coverage: added behavior assertions for parse success, import/function extraction, call-site capture, security/tool indicators, script context extraction, function-context extraction, and context serialization
+- [x] (Phase 3, Turn 10) Verification: `bun run typecheck` passes and `bun run verify` fails only in new Stage 3A tests due `Not implemented` stubs (`TreeSitterSetup`, `PythonParser`, `ContextExtractor`, `SkillScriptContext.toDict`)
 
 ## In Progress
-- [ ] Stage 3A tests (Red): port parser/context extraction coverage from Python behavioral suite to new TS analysis modules
+- [ ] Stage 3A implementation (Green): implement `TreeSitterSetup`, `PythonParser`, and `ContextExtractor` to satisfy new Red suites
 
 ## Up Next
-- [ ] Add Stage 3A Red tests for `TreeSitterSetup`/`PythonParser` basic parsing, import extraction, function extraction, and call-site capture
+- [ ] Implement `SkillScriptContext.toDict()` parity structure and `ContextExtractor.extractContext()` parse-failure fallback path
+- [ ] Implement `PythonParser.parse()/getFunctions()/hasSecurityIndicators()/getInferredTools()/getDetectedToolsList()` with tree-sitter-backed extraction
+- [ ] Implement `TreeSitterSetup.initialize()/loadLanguage()/createParser()` with runtime/language caching and parser disposal
 - [ ] Keep Phase 2 analyzers and tuple parity behavior stable while adding Phase 3 analysis modules
 
 ## Notes to Self
@@ -82,9 +87,11 @@
 - Stage 3A skeleton is now present under `src/analysis/**`; parser/setup APIs are async to accommodate `web-tree-sitter` init and WASM grammar loading.
 - `ContextExtractor` skeleton includes Python parity domain allow/deny lists and top-level API signatures (`extractContext`, `extractFunctionContexts`, `extractFunctions`) but all functional logic still intentionally stubbed.
 - `PythonParser` skeleton preserves Python reference model shape (`functions`, `imports`, `globalCalls`, `moduleStrings`, tool/security indicator APIs) to minimize downstream drift in Stage 3B/3C integration.
+- Stage 3A Red suites now exist under `test/analysis/**` and currently add 13 failing tests (6 parser, 5 tree-sitter setup with 2 already green, 4 context extractor/serialization) that all fail due Stage 3A stubs throwing `Not implemented`.
+- `bun run verify` result this turn: format/lint/typecheck pass (same 2 pre-existing `noStaticOnlyClass` warnings), test step fails only in new Stage 3A suites.
 
 ## Next Turn Goal
-Complete Stage 3A tests (Red): port parser/context extraction tests that compile and run against the new skeleton, failing only because Stage 3A stubs are not implemented.
+Complete Stage 3A implementation (Green): make `TreeSitterSetup`, `PythonParser`, and `ContextExtractor` pass all new `test/analysis/**` suites while keeping prior 22 test files green.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

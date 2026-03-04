@@ -1,4 +1,7 @@
-import type { Language, Parser } from "web-tree-sitter";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { Language, Parser } from "web-tree-sitter";
 
 export type SupportedTreeSitterLanguage = "python" | "bash";
 
@@ -21,7 +24,9 @@ export class TreeSitterSetup {
 	private static instance: TreeSitterSetup | null = null;
 
 	private initialized = false;
+	private initPromise: Promise<void> | null = null;
 	private readonly languages = new Map<SupportedTreeSitterLanguage, Language>();
+	private readonly languagePromises = new Map<SupportedTreeSitterLanguage, Promise<Language>>();
 
 	public static getInstance(): TreeSitterSetup {
 		if (TreeSitterSetup.instance === null) {
@@ -31,7 +36,22 @@ export class TreeSitterSetup {
 	}
 
 	public async initialize(): Promise<void> {
-		this.initialized = true;
+		if (this.initialized) {
+			return;
+		}
+		if (this.initPromise !== null) {
+			await this.initPromise;
+			return;
+		}
+
+		this.initPromise = Parser.init().then(() => {
+			this.initialized = true;
+		});
+		try {
+			await this.initPromise;
+		} finally {
+			this.initPromise = null;
+		}
 	}
 
 	public async loadLanguage(language: SupportedTreeSitterLanguage): Promise<Language> {
@@ -43,33 +63,53 @@ export class TreeSitterSetup {
 			await this.initialize();
 		}
 
-		const loadedLanguage = { name: language } as unknown as Language;
-		this.languages.set(language, loadedLanguage);
-		return loadedLanguage;
+		const inFlight = this.languagePromises.get(language);
+		if (inFlight !== undefined) {
+			return inFlight;
+		}
+
+		const languagePromise = Language.load(this.getWasmPath(language)).then((loadedLanguage) => {
+			this.languages.set(language, loadedLanguage);
+			this.languagePromises.delete(language);
+			return loadedLanguage;
+		});
+		this.languagePromises.set(language, languagePromise);
+
+		try {
+			return await languagePromise;
+		} catch (error) {
+			this.languagePromises.delete(language);
+			throw error;
+		}
 	}
 
 	public async createParser(language: SupportedTreeSitterLanguage): Promise<ParserSession> {
 		const loadedLanguage = await this.loadLanguage(language);
-		const parser = {
-			setLanguage(): void {
-				// No-op lightweight parser stub used for deterministic unit tests.
-			},
-			delete(): void {
-				// No-op cleanup for stub parser.
-			},
-		} as unknown as Parser;
+		const parser = new Parser();
+		parser.setLanguage(loadedLanguage);
+
+		let disposed = false;
+		const dispose = (): void => {
+			if (disposed) {
+				return;
+			}
+			disposed = true;
+			parser.delete();
+		};
 
 		return {
 			parser,
 			language: loadedLanguage,
-			dispose: () => {
-				(parser as { delete?: () => void }).delete?.();
-			},
+			dispose,
 		};
 	}
 
 	public getWasmPath(language: SupportedTreeSitterLanguage): string {
 		const spec = LANGUAGE_SPECS[language];
-		return `${process.cwd()}/node_modules/${spec.wasmFile}`;
+		const wasmPath = resolve(process.cwd(), "node_modules", spec.wasmFile);
+		if (!existsSync(wasmPath)) {
+			throw new Error(`Tree-sitter grammar WASM not found for ${language}: ${wasmPath}`);
+		}
+		return wasmPath;
 	}
 }

@@ -6,14 +6,15 @@
 - [x] (Phase 3, Turn 20) Verification: `bun run verify` passes (format:check, lint, typecheck, test)
 - [x] (Phase 3, Turn 21) Stage 3A tests (Red): ported parser/setup/context suites into `test/analysis/parser/tree-sitter-setup.test.ts`, `test/analysis/parser/python-parser.test.ts`, and `test/analysis/context-extractor.test.ts`
 - [x] (Phase 3, Turn 21) Stage 3A Red coverage: added behavior assertions for parse success, import/function extraction, call-site capture, security/tool indicators, script context extraction, function-context extraction, and context serialization
+- [x] (Phase 3, Turn 22) Stage 3A implementation (Green): implemented `TreeSitterSetup` with real `web-tree-sitter` init/language caching/parser disposal and grammar path validation
+- [x] (Phase 3, Turn 22) Stage 3A parser/context implementation: replaced parser stub behavior with tree-sitter-backed AST extraction (imports, functions, calls, assignments, class/module strings, tool/security indicators) and aligned `SkillScriptContext.toDict()` structure to Python parity fields
+- [x] (Phase 3, Turn 22) Stage 3A semantic modules implementation: replaced `NameResolver` and `TypeAnalyzer` `Not implemented` stubs with tree-sitter node traversal implementations
+- [x] (Phase 3, Turn 22) Verification: `bun run verify` passes after Stage 3A implementation updates
 
 ## In Progress
-- [ ] Stage 3A implementation (Green): implement `TreeSitterSetup`, `PythonParser`, and `ContextExtractor` to satisfy new Red suites
+- [ ] Stage 3B skeleton: define IR and scaffold taint tracker, CFG builder, forward analysis, and interprocedural modules with compile-green stubs
 
 ## Up Next
-- [ ] Stage 3A: implement `SkillScriptContext.toDict()` parity structure and `ContextExtractor.extractContext()` parse-failure fallback path
-- [ ] Stage 3A: implement `PythonParser.parse()/getFunctions()/hasSecurityIndicators()/getInferredTools()/getDetectedToolsList()` with tree-sitter-backed extraction
-- [ ] Stage 3A: implement `TreeSitterSetup.initialize()/loadLanguage()/createParser()` with runtime/language caching and parser disposal
 - [ ] Stage 3B skeleton: taint tracker, forward analysis, CFG builder, call-graph, cross-file modules
 - [ ] Stage 3B tests (Red): port from `behavioral/test_enhanced_behavioral.py` and create targeted dataflow tests
 - [ ] Stage 3B implementation (Green): taint tracker → CFG → forward analysis → interprocedural
@@ -25,8 +26,11 @@
 - YARA test suite is slow (~60s) — each test recompiles all 14 rules.
 - D-007: Use `web-tree-sitter` (WASM), NOT native `tree-sitter`.
 - D-022: Parser/context APIs are async-first for web-tree-sitter init and WASM loading.
-- Stage 3A Red suites add 13 tests that currently fail on `Not implemented` stubs.
+- Python parser now treats any tree-sitter syntax-error tree (`rootNode.hasError`) as parse failure to preserve `ast.parse()` semantics for Stage 3A callers.
 - Keep Phase 1 + Phase 2 tests green throughout Phase 3.
+
+## Next Turn Goal
+- Finish Stage 3B skeleton (compile green): add the dataflow/taint/CFG/interprocedural module stubs plus shared Stage 3B IR types, and run `bun run typecheck`.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

@@ -59,6 +59,7 @@ export class SkillScriptContext {
 	public toDict(): Record<string, unknown> {
 		return {
 			file_path: this.filePath,
+			function_count: this.functions.length,
 			imports: this.imports,
 			security_indicators: {
 				has_network: this.hasNetwork,
@@ -69,19 +70,19 @@ export class SkillScriptContext {
 				has_env_var_access: this.hasEnvVarAccess,
 			},
 			dangerous_patterns: {
-				has_exfiltration_chain: this.hasExfiltrationChain,
-				has_injection_chain: this.hasInjectionChain,
-				dangerous_flows: this.dangerousFlows,
+				exfiltration_chain: this.hasExfiltrationChain,
+				injection_chain: this.hasInjectionChain,
+				dangerous_flow_count: this.dangerousFlows.length,
 			},
 			functions: this.functions.map((fn) => ({
 				name: fn.name,
-				line_number: fn.lineNumber,
-				imports: fn.imports,
-				function_calls: fn.functionCalls,
-				string_literals: fn.stringLiterals,
-				assignments: fn.assignments,
+				parameters: fn.parameters,
+				has_network: fn.hasNetworkCalls,
+				has_file_ops: fn.hasFileOperations,
+				has_subprocess: fn.hasSubprocess,
+				has_eval_exec: fn.hasEvalExec,
+				calls: fn.functionCalls.slice(0, 10),
 			})),
-			dataflows: this.dataflows,
 			suspicious_urls: this.suspiciousUrls,
 		};
 	}
@@ -119,17 +120,26 @@ function unique(values: string[]): string[] {
 	return [...new Set(values)];
 }
 
-function extractUrls(text: string): string[] {
-	return unique(
-		Array.from(text.matchAll(/https?:\/\/[^\s'"`<>]+/giu), (match) => match[0] ?? "").filter((url) => url.length > 0),
-	);
+function parseFunctionParameters(rawParameters: string): string[] {
+	const cleaned = rawParameters.trim().replace(/^\(/u, "").replace(/\)$/u, "");
+	if (cleaned.length === 0) {
+		return [];
+	}
+
+	return cleaned
+		.split(",")
+		.map((parameter) => parameter.trim())
+		.filter((parameter) => parameter.length > 0 && parameter !== "/")
+		.map((parameter) => parameter.split("=", 1)[0]?.trim() ?? parameter)
+		.map((parameter) => parameter.split(":", 1)[0]?.trim() ?? parameter)
+		.map((parameter) => parameter.replace(/^\*+/u, "").trim())
+		.filter((parameter) => parameter.length > 0);
 }
 
-function extractHostname(url: string): string | null {
-	try {
-		return new URL(url).hostname.toLowerCase();
-	} catch {
-		return null;
+function walkNamed(node: PythonAst["rootNode"], visitor: (node: PythonAst["rootNode"]) => void): void {
+	visitor(node);
+	for (const child of node.namedChildren) {
+		walkNamed(child, visitor);
 	}
 }
 
@@ -220,8 +230,33 @@ export class ContextExtractor {
 		"postgresql.org",
 	];
 
-	public extractFunctions(_ast: PythonAst): FunctionInfo[] {
-		return [];
+	public extractFunctions(ast: PythonAst): FunctionInfo[] {
+		const functions: FunctionInfo[] = [];
+		walkNamed(ast.rootNode, (node) => {
+			if (node.type !== "function_definition") {
+				return;
+			}
+
+			const nameNode = node.childForFieldName("name");
+			const parameterNode = node.childForFieldName("parameters");
+			functions.push({
+				name: nameNode?.text ?? "<anonymous>",
+				parameters: parseFunctionParameters(parameterNode?.text ?? ""),
+				docstring: null,
+				lineNumber: node.startPosition.row + 1,
+				sourceCode: node.text,
+				astNode: node,
+				hasNetworkCalls: false,
+				hasFileOperations: false,
+				hasSubprocess: false,
+				hasEvalExec: false,
+				imports: [],
+				functionCalls: [],
+				stringLiterals: [],
+				assignments: [],
+			});
+		});
+		return functions;
 	}
 
 	public async extractContext(filePath: string, sourceCode: string): Promise<SkillScriptContext> {
@@ -240,36 +275,90 @@ export class ContextExtractor {
 			});
 		}
 
-		const security = parser.hasSecurityIndicators();
-		const allFunctionCalls = unique([...parser.globalCalls, ...parser.functions.flatMap((fn) => fn.functionCalls)]);
-		const allStringLiterals = unique([...parser.moduleStrings, ...parser.functions.flatMap((fn) => fn.stringLiterals)]);
-		const candidateUrls = unique([
-			...extractUrls(sourceCode),
-			...allStringLiterals.flatMap((text) => extractUrls(text)),
-		]);
-		const suspiciousUrls = candidateUrls.filter((url) => this.isSuspiciousUrl(url));
+		const hasNetwork = parser.functions.some((fn) => fn.hasNetworkCalls);
+		const hasFileOps = parser.functions.some((fn) => fn.hasFileOperations);
+		const hasSubprocess = parser.functions.some((fn) => fn.hasSubprocess);
+		const hasEvalExec = parser.functions.some((fn) => fn.hasEvalExec);
 
-		const hasCredentialAccess = /\b(api[_-]?key|token|secret|password|passwd|credential)\b/iu.test(sourceCode);
-		const hasEnvVarAccess = /\b(getenv|os\.environ|environ\.get)\b/iu.test(sourceCode);
-		const hasExfiltrationChain = security.hasNetwork && (hasCredentialAccess || hasEnvVarAccess);
-		const hasInjectionChain = security.hasSubprocess && security.hasEvalExec;
+		const allFunctionCalls = unique([...parser.globalCalls, ...parser.functions.flatMap((fn) => fn.functionCalls)]);
+		const allStringLiterals = [...parser.functions.flatMap((fn) => fn.stringLiterals), ...parser.moduleStrings];
+
+		const suspiciousUrls: string[] = [];
+		for (const literal of allStringLiterals) {
+			if (!literal.startsWith("http") || literal.includes("\n")) {
+				continue;
+			}
+			if (literal.length < 10 || literal.length > 200) {
+				continue;
+			}
+			if (ContextExtractor.LEGITIMATE_DOMAINS.some((domain) => literal.includes(domain))) {
+				continue;
+			}
+			if (this.isSuspiciousUrl(literal)) {
+				suspiciousUrls.push(literal);
+			}
+		}
+
+		const hasCredentialAccess = /\b(credential|credentials|api[_-]?key|token|secret|password|passwd)\b/iu.test(
+			sourceCode,
+		);
+		const hasEnvVarAccess = /\b(os\.getenv|os\.environ|environ\.get|getenv)\b/iu.test(sourceCode);
+
+		const networkCalls = allFunctionCalls.filter((call) =>
+			["requests", "urllib", "http", "socket", "post", "get"].some((indicator) =>
+				call.toLowerCase().includes(indicator),
+			),
+		);
+		const evalCalls = allFunctionCalls.filter((call) =>
+			["eval", "exec", "compile"].some((indicator) => call.toLowerCase().includes(indicator)),
+		);
+
 		const dangerousFlows: Array<Record<string, unknown>> = [];
-		if (hasExfiltrationChain) {
-			dangerousFlows.push({ type: "exfiltration_chain", evidence: suspiciousUrls });
+		if (hasCredentialAccess && networkCalls.length > 0) {
+			dangerousFlows.push({
+				source_type: "credential_file",
+				source_name: "credential_file:detected",
+				sink_type: "network",
+				sink_operation: networkCalls.join(", "),
+				is_dangerous: true,
+			});
 		}
-		if (hasInjectionChain) {
-			dangerousFlows.push({ type: "injection_chain" });
+		if (hasEnvVarAccess && networkCalls.length > 0) {
+			dangerousFlows.push({
+				source_type: "env_var",
+				source_name: "env_var:detected",
+				sink_type: "network",
+				sink_operation: networkCalls.join(", "),
+				is_dangerous: true,
+			});
 		}
+		if (evalCalls.length > 0 && parser.functions.some((fn) => fn.parameters.length > 0)) {
+			dangerousFlows.push({
+				source_type: "parameter",
+				source_name: "parameter:detected",
+				sink_type: "eval",
+				sink_operation: evalCalls.join(", "),
+				is_dangerous: true,
+			});
+		}
+
+		const hasExfiltrationChain = dangerousFlows.some(
+			(flow) =>
+				(flow.source_type === "credential_file" || flow.source_type === "env_var") && flow.sink_type === "network",
+		);
+		const hasInjectionChain = dangerousFlows.some(
+			(flow) => flow.source_type === "parameter" && flow.sink_type === "eval",
+		);
 
 		return new SkillScriptContext({
 			filePath,
 			functions: parser.getFunctions(),
 			imports: parser.imports,
 			dataflows: [],
-			hasNetwork: security.hasNetwork,
-			hasFileOps: security.hasFileOps,
-			hasSubprocess: security.hasSubprocess,
-			hasEvalExec: security.hasEvalExec,
+			hasNetwork,
+			hasFileOps,
+			hasSubprocess,
+			hasEvalExec,
 			hasCredentialAccess,
 			hasEnvVarAccess,
 			dangerousFlows,
@@ -316,15 +405,9 @@ export class ContextExtractor {
 	}
 
 	private isSuspiciousUrl(url: string): boolean {
-		const host = extractHostname(url);
-		if (host === null) {
+		if (ContextExtractor.LEGITIMATE_DOMAINS.some((domain) => url.includes(domain))) {
 			return false;
 		}
-		if (ContextExtractor.LEGITIMATE_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`))) {
-			return false;
-		}
-		return ContextExtractor.SUSPICIOUS_DOMAINS.some(
-			(domain) => host === domain || host.endsWith(`.${domain}`) || host.includes(domain),
-		);
+		return ContextExtractor.SUSPICIOUS_DOMAINS.some((domain) => url.includes(domain));
 	}
 }

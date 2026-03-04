@@ -40,79 +40,126 @@ export interface PythonAst {
 	rootNode: Node;
 }
 
-const PYTHON_KEYWORDS = new Set(["if", "for", "while", "return", "with", "class", "def", "try", "except", "lambda"]);
-
-const DANGEROUS_IMPORTS = new Set(["pickle", "marshal", "ctypes"]);
-
-function unique<T>(values: T[]): T[] {
-	return [...new Set(values)];
+function stripStringPrefix(text: string): string {
+	return text.replace(/^[rRuUbBfF]+/u, "");
 }
 
-function extractStringLiterals(sourceCode: string): string[] {
-	const values: string[] = [];
-	for (const match of sourceCode.matchAll(/(['"])(?:(?!\1)[^\\]|\\.)*\1/gu)) {
-		const raw = match[0] ?? "";
-		if (raw.length >= 2) {
-			values.push(raw.slice(1, -1));
-		}
+function unquotePythonString(text: string): string {
+	const trimmed = text.trim();
+	const withoutPrefix = stripStringPrefix(trimmed);
+	if (
+		(withoutPrefix.startsWith('"""') && withoutPrefix.endsWith('"""')) ||
+		(withoutPrefix.startsWith("'''") && withoutPrefix.endsWith("'''"))
+	) {
+		return withoutPrefix.slice(3, -3);
 	}
-	return values;
+	if (
+		(withoutPrefix.startsWith('"') && withoutPrefix.endsWith('"')) ||
+		(withoutPrefix.startsWith("'") && withoutPrefix.endsWith("'"))
+	) {
+		return withoutPrefix.slice(1, -1);
+	}
+	return withoutPrefix;
 }
 
-function extractCallNames(sourceCode: string): string[] {
-	const calls: string[] = [];
-	for (const match of sourceCode.matchAll(/([A-Za-z_][A-Za-z0-9_.]*)\s*\(/gu)) {
-		const callName = match[1] ?? "";
-		if (callName.length === 0 || PYTHON_KEYWORDS.has(callName)) {
-			continue;
-		}
-		calls.push(callName);
+function walkNamed(node: Node, visitor: (node: Node) => void): void {
+	visitor(node);
+	for (const child of node.namedChildren) {
+		walkNamed(child, visitor);
 	}
-	return unique(calls);
 }
 
 function parseParameters(rawParameters: string): string[] {
-	return rawParameters
+	const cleaned = rawParameters.trim().replace(/^\(/u, "").replace(/\)$/u, "");
+	if (cleaned.length === 0) {
+		return [];
+	}
+
+	return cleaned
 		.split(",")
 		.map((parameter) => parameter.trim())
-		.filter((parameter) => parameter.length > 0)
+		.filter((parameter) => parameter.length > 0 && parameter !== "/")
 		.map((parameter) => parameter.split("=", 1)[0]?.trim() ?? parameter)
-		.map((parameter) => parameter.replaceAll("*", "").trim())
+		.map((parameter) => parameter.split(":", 1)[0]?.trim() ?? parameter)
+		.map((parameter) => parameter.replace(/^\*+/u, "").trim())
 		.filter((parameter) => parameter.length > 0);
 }
 
-function detectDocstring(lines: string[], startIndex: number, endIndex: number): string | null {
-	for (let index = startIndex + 1; index < endIndex; index += 1) {
-		const trimmed = (lines[index] ?? "").trim();
-		if (trimmed.length === 0 || trimmed.startsWith("#")) {
-			continue;
-		}
-		if (
-			(trimmed.startsWith('"""') && trimmed.endsWith('"""') && trimmed.length >= 6) ||
-			(trimmed.startsWith("'''") && trimmed.endsWith("'''") && trimmed.length >= 6)
-		) {
-			return trimmed.slice(3, -3).trim();
-		}
-		if (trimmed.startsWith('"""') || trimmed.startsWith("'''")) {
-			return trimmed.slice(3).trim();
-		}
+function resolveCallableName(node: Node | null): string | null {
+	if (node === null) {
 		return null;
 	}
-	return null;
+
+	switch (node.type) {
+		case "identifier":
+		case "dotted_name":
+			return node.text;
+		case "attribute": {
+			const objectNode = node.childForFieldName("object");
+			const attributeNode = node.childForFieldName("attribute");
+			const objectName = resolveCallableName(objectNode);
+			const attributeName = attributeNode?.text ?? "";
+			if (objectName !== null && attributeName.length > 0) {
+				return `${objectName}.${attributeName}`;
+			}
+			if (attributeName.length > 0) {
+				return attributeName;
+			}
+			return objectName;
+		}
+		case "call":
+			return resolveCallableName(node.childForFieldName("function") ?? node.firstNamedChild);
+		case "subscript":
+			return resolveCallableName(node.childForFieldName("value") ?? node.firstNamedChild);
+		case "parenthesized_expression":
+			return resolveCallableName(node.firstNamedChild);
+		default:
+			return null;
+	}
 }
 
-function isLikelyParseablePython(sourceCode: string): boolean {
-	const lines = sourceCode.split("\n");
-	for (const line of lines) {
-		const trimmed = line.trim();
-		if (!trimmed.startsWith("def ")) {
-			continue;
-		}
-		if (!/^def\s+[A-Za-z_][A-Za-z0-9_]*\s*\([^)]*\)\s*:/u.test(trimmed)) {
-			return false;
-		}
+function extractCallName(callNode: Node): string | null {
+	if (callNode.type !== "call") {
+		return null;
 	}
-	return true;
+	return resolveCallableName(callNode.childForFieldName("function") ?? callNode.firstNamedChild);
+}
+
+function collectStringValues(node: Node, minLength = 0): string[] {
+	const values: string[] = [];
+	walkNamed(node, (currentNode) => {
+		if (currentNode.type !== "string") {
+			return;
+		}
+		const value = unquotePythonString(currentNode.text);
+		if (value.length > minLength) {
+			values.push(value);
+		}
+	});
+	return values;
+}
+
+function collectAssignedNames(node: Node): string[] {
+	const names: string[] = [];
+	walkNamed(node, (currentNode) => {
+		if (currentNode.type === "identifier") {
+			names.push(currentNode.text);
+		}
+	});
+	return names;
+}
+
+function extractDocstring(functionNode: Node): string | null {
+	const bodyNode = functionNode.childForFieldName("body");
+	const firstBodyStatement = bodyNode?.firstNamedChild;
+	if (firstBodyStatement?.type !== "expression_statement") {
+		return null;
+	}
+	const firstExpression = firstBodyStatement.firstNamedChild;
+	if (firstExpression?.type !== "string") {
+		return null;
+	}
+	return unquotePythonString(firstExpression.text);
 }
 
 export class PythonParser {
@@ -190,6 +237,7 @@ export class PythonParser {
 			this.sourceCode = sourceCode;
 		}
 
+		this.tree?.tree.delete();
 		this.functions = [];
 		this.imports = [];
 		this.globalCalls = [];
@@ -201,23 +249,33 @@ export class PythonParser {
 		if (source.trim().length === 0) {
 			return true;
 		}
-		if (!isLikelyParseablePython(source)) {
-			return false;
+
+		const session = await this.treeSitterSetup.createParser("python");
+		try {
+			const parsedTree = session.parser.parse(source);
+			if (parsedTree === null) {
+				return false;
+			}
+			if (parsedTree.rootNode.hasError) {
+				parsedTree.delete();
+				return false;
+			}
+
+			this.tree = {
+				tree: parsedTree,
+				rootNode: parsedTree.rootNode,
+			};
+
+			this.imports = this.extractImports(parsedTree.rootNode);
+			const moduleLevelStrings = this.extractModuleLevelStrings(parsedTree.rootNode);
+			this.moduleStrings = moduleLevelStrings.moduleStrings;
+			this.classAttributes = moduleLevelStrings.classAttributes;
+			this.functions = this.extractFunctions(parsedTree.rootNode, this.imports);
+			this.globalCalls = this.extractGlobalCalls(parsedTree.rootNode);
+			return true;
+		} finally {
+			session.dispose();
 		}
-
-		await this.treeSitterSetup.initialize();
-		await this.treeSitterSetup.loadLanguage("python");
-		this.tree = {
-			tree: {} as Tree,
-			rootNode: {} as Node,
-		};
-
-		this.imports = unique(this.extractImports(source));
-		this.functions = this.extractFunctions(source, this.imports);
-		this.classAttributes = this.extractClassAttributes(source);
-		this.moduleStrings = unique([...extractStringLiterals(source), ...this.classAttributes.map((attr) => attr.value)]);
-		this.globalCalls = this.extractGlobalCalls(source, this.functions);
-		return true;
 	}
 
 	public getFunctions(): FunctionInfo[] {
@@ -225,39 +283,13 @@ export class PythonParser {
 	}
 
 	public hasSecurityIndicators(): PythonSecurityIndicators {
-		const source = this.sourceCode;
-		const combinedCalls = unique([...this.globalCalls, ...this.functions.flatMap((func) => func.functionCalls)]);
-		const hasNetwork =
-			this.imports.some((importName) =>
-				PythonParser.NETWORK_MODULES.some(
-					(moduleName) => importName === moduleName || importName.startsWith(`${moduleName}.`),
-				),
-			) || combinedCalls.some((call) => PythonParser.NETWORK_MODULES.some((moduleName) => call.includes(moduleName)));
-		const hasFileOps =
-			PythonParser.FILE_OPERATIONS.some((pattern) => source.includes(pattern)) ||
-			combinedCalls.some((call) =>
-				["open", "read", "write", "Path.read_text", "Path.read_bytes", "Path.write_text", "Path.write_bytes"].some(
-					(pattern) => call.includes(pattern),
-				),
-			);
-		const hasSubprocess =
-			PythonParser.SUBPROCESS_PATTERNS.some((pattern) => source.includes(pattern)) ||
-			combinedCalls.some(
-				(call) => call.startsWith("subprocess.") || call.startsWith("os.system") || call.startsWith("os.popen"),
-			);
-		const hasEvalExec =
-			PythonParser.DANGEROUS_FUNCTIONS.some((pattern) => source.includes(`${pattern}(`)) ||
-			combinedCalls.some((call) => PythonParser.DANGEROUS_FUNCTIONS.includes(call));
-		const hasDangerousImports = this.imports.some((importName) =>
-			DANGEROUS_IMPORTS.has(importName.split(".", 1)[0] ?? ""),
-		);
-
+		const dangerousImportPatterns = [...PythonParser.NETWORK_MODULES, ...PythonParser.SUBPROCESS_PATTERNS];
 		return {
-			hasNetwork,
-			hasFileOps,
-			hasSubprocess,
-			hasEvalExec,
-			hasDangerousImports,
+			hasNetwork: this.functions.some((func) => func.hasNetworkCalls),
+			hasFileOps: this.functions.some((func) => func.hasFileOperations),
+			hasSubprocess: this.functions.some((func) => func.hasSubprocess),
+			hasEvalExec: this.functions.some((func) => func.hasEvalExec),
+			hasDangerousImports: this.imports.some((moduleName) => dangerousImportPatterns.includes(moduleName)),
 		};
 	}
 
@@ -271,27 +303,68 @@ export class PythonParser {
 			Network: false,
 		};
 
-		const observed = new Set<string>([
-			...this.imports,
-			...this.globalCalls,
-			...this.functions.flatMap((func) => func.functionCalls),
-			this.sourceCode,
-		]);
-
-		for (const [toolName, indicators] of Object.entries(PythonParser.TOOL_INDICATORS) as Array<
-			[ToolName, Set<string>]
-		>) {
-			inferred[toolName] = [...indicators].some((indicator) =>
-				[...observed].some((observedValue) => observedValue.includes(indicator)),
-			);
+		const allCalls = new Set<string>();
+		for (const fn of this.functions) {
+			for (const call of fn.functionCalls) {
+				allCalls.add(call);
+			}
+		}
+		for (const call of this.globalCalls) {
+			allCalls.add(call);
 		}
 
-		if (!inferred.Network) {
-			inferred.Network = this.imports.some((importName) =>
-				PythonParser.NETWORK_MODULES.some(
-					(moduleName) => importName === moduleName || importName.startsWith(`${moduleName}.`),
-				),
-			);
+		const importBasedTools: Record<string, ToolName> = {
+			requests: "Network",
+			urllib: "Network",
+			aiohttp: "Network",
+			httpx: "Network",
+			socket: "Network",
+			subprocess: "Bash",
+			glob: "Glob",
+			fnmatch: "Glob",
+			re: "Grep",
+		};
+
+		for (const moduleName of this.imports) {
+			const baseModule = moduleName.split(".", 1)[0] ?? moduleName;
+			const mappedTool = importBasedTools[baseModule];
+			if (mappedTool !== undefined) {
+				inferred[mappedTool] = true;
+			}
+		}
+
+		for (const [toolName, patterns] of Object.entries(PythonParser.TOOL_INDICATORS) as Array<[ToolName, Set<string>]>) {
+			for (const call of allCalls) {
+				for (const pattern of patterns) {
+					const suffix = pattern.includes(".") ? (pattern.split(".").at(-1) ?? pattern) : pattern;
+					if (call.includes(pattern) || call.endsWith(suffix)) {
+						inferred[toolName] = true;
+						break;
+					}
+				}
+				if (inferred[toolName]) {
+					break;
+				}
+			}
+		}
+
+		for (const fn of this.functions) {
+			if (fn.hasFileOperations) {
+				for (const call of fn.functionCalls) {
+					if (["read", "load"].some((readHint) => call.includes(readHint))) {
+						inferred.Read = true;
+					}
+					if (["write", "dump"].some((writeHint) => call.includes(writeHint))) {
+						inferred.Write = true;
+					}
+				}
+			}
+			if (fn.hasSubprocess) {
+				inferred.Bash = true;
+			}
+			if (fn.hasNetworkCalls) {
+				inferred.Network = true;
+			}
 		}
 
 		return inferred;
@@ -304,150 +377,169 @@ export class PythonParser {
 			.map(([toolName]) => toolName);
 	}
 
-	private extractImports(sourceCode: string): string[] {
+	private extractImports(rootNode: Node): string[] {
 		const imports: string[] = [];
-		for (const line of sourceCode.split("\n")) {
-			const importMatch = line.match(/^\s*import\s+(.+)$/u);
-			if (importMatch) {
-				const modules = (importMatch[1] ?? "")
-					.split("#", 1)[0]
-					.split(",")
-					.map((value) => value.trim())
-					.filter((value) => value.length > 0)
-					.map((value) => value.split(/\s+as\s+/u, 1)[0] ?? value)
-					.map((value) => value.split(".", 1)[0] ?? value);
-				imports.push(...modules);
-				continue;
+		walkNamed(rootNode, (node) => {
+			if (node.type === "import_statement") {
+				for (const child of node.namedChildren) {
+					if (child.type === "dotted_name") {
+						imports.push(child.text);
+						continue;
+					}
+					if (child.type === "aliased_import") {
+						const nameNode = child.childForFieldName("name") ?? child.firstNamedChild;
+						if (nameNode !== null) {
+							imports.push(nameNode.text);
+						}
+					}
+				}
+				return;
 			}
 
-			const fromMatch = line.match(/^\s*from\s+([A-Za-z0-9_.]+)\s+import\s+/u);
-			if (!fromMatch) {
-				continue;
+			if (node.type === "import_from_statement") {
+				const moduleNode = node.childForFieldName("module_name") ?? node.firstNamedChild;
+				if (moduleNode !== null && moduleNode.text.length > 0) {
+					imports.push(moduleNode.text);
+				}
 			}
-			const moduleName = (fromMatch[1] ?? "").split(".", 1)[0] ?? "";
-			if (moduleName.length > 0) {
-				imports.push(moduleName);
-			}
-		}
-
+		});
 		return imports;
 	}
 
-	private extractFunctions(sourceCode: string, imports: string[]): FunctionInfo[] {
-		const lines = sourceCode.split("\n");
-		const functions: FunctionInfo[] = [];
-		for (let index = 0; index < lines.length; index += 1) {
-			const line = lines[index] ?? "";
-			const definitionMatch = line.match(/^(\s*)def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*:/u);
-			if (!definitionMatch) {
+	private extractModuleLevelStrings(rootNode: Node): {
+		moduleStrings: string[];
+		classAttributes: ClassAttributeInfo[];
+	} {
+		const moduleStrings: string[] = [];
+		const classAttributes: ClassAttributeInfo[] = [];
+
+		for (const node of rootNode.namedChildren) {
+			if (node.type === "expression_statement") {
+				const expression = node.firstNamedChild;
+				if (expression?.type !== "assignment") {
+					continue;
+				}
+				const valueNode = expression.childForFieldName("right");
+				if (valueNode !== null) {
+					moduleStrings.push(...collectStringValues(valueNode));
+				}
 				continue;
 			}
 
-			const indent = definitionMatch[1]?.length ?? 0;
-			const name = definitionMatch[2] ?? "";
-			const parameters = parseParameters(definitionMatch[3] ?? "");
-			let endIndex = index + 1;
-			for (; endIndex < lines.length; endIndex += 1) {
-				const currentLine = lines[endIndex] ?? "";
-				if (currentLine.trim().length === 0) {
+			if (node.type !== "class_definition") {
+				continue;
+			}
+			const classBody = node.childForFieldName("body");
+			if (classBody === null) {
+				continue;
+			}
+			for (const classNode of classBody.namedChildren) {
+				if (classNode.type !== "expression_statement") {
 					continue;
 				}
-				const currentIndent = (currentLine.match(/^\s*/u)?.[0] ?? "").length;
-				if (currentIndent <= indent && !currentLine.trimStart().startsWith("#")) {
-					break;
+				const expression = classNode.firstNamedChild;
+				if (expression?.type !== "assignment") {
+					continue;
 				}
+				const targetNode = expression.childForFieldName("left");
+				const valueNode = expression.childForFieldName("right");
+				if (targetNode?.type !== "identifier" || valueNode?.type !== "string") {
+					continue;
+				}
+				const value = unquotePythonString(valueNode.text);
+				moduleStrings.push(value);
+				classAttributes.push({
+					name: targetNode.text,
+					value,
+				});
+			}
+		}
+
+		return {
+			moduleStrings,
+			classAttributes,
+		};
+	}
+
+	private extractFunctions(rootNode: Node, imports: string[]): FunctionInfo[] {
+		const functions: FunctionInfo[] = [];
+		walkNamed(rootNode, (node) => {
+			if (node.type !== "function_definition") {
+				return;
 			}
 
-			const sourceBlock = lines.slice(index, endIndex).join("\n");
-			const functionCalls = extractCallNames(sourceBlock).filter((call) => call !== name);
-			const stringLiterals = extractStringLiterals(sourceBlock);
-			const assignments = lines
-				.slice(index + 1, endIndex)
-				.map((functionLine) => functionLine.match(/^\s*([A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(.+)$/u)?.[0] ?? "")
-				.filter((assignment) => assignment.length > 0);
+			const nameNode = node.childForFieldName("name");
+			const functionName = nameNode?.text ?? "<anonymous>";
+			const parameterNode = node.childForFieldName("parameters");
+			const parameters = parseParameters(parameterNode?.text ?? "");
 
+			const functionCalls: string[] = [];
+			walkNamed(node, (childNode) => {
+				if (childNode.type !== "call") {
+					return;
+				}
+				const callName = extractCallName(childNode);
+				if (callName !== null && callName.length > 0) {
+					functionCalls.push(callName);
+				}
+			});
+
+			const assignments: string[] = [];
+			walkNamed(node, (childNode) => {
+				if (childNode.type !== "assignment") {
+					return;
+				}
+				const targetNode = childNode.childForFieldName("left");
+				if (targetNode !== null) {
+					assignments.push(...collectAssignedNames(targetNode));
+				}
+			});
+
+			const sourceCode = node.text;
 			functions.push({
-				name,
+				name: functionName,
 				parameters,
-				docstring: detectDocstring(lines, index, endIndex),
-				lineNumber: index + 1,
-				sourceCode: sourceBlock,
-				astNode: null,
+				docstring: extractDocstring(node),
+				lineNumber: node.startPosition.row + 1,
+				sourceCode,
+				astNode: node,
 				hasNetworkCalls: functionCalls.some((call) =>
 					PythonParser.NETWORK_MODULES.some((moduleName) => call.includes(moduleName)),
 				),
-				hasFileOperations: PythonParser.FILE_OPERATIONS.some((pattern) => sourceBlock.includes(pattern)),
-				hasSubprocess:
-					PythonParser.SUBPROCESS_PATTERNS.some((pattern) => sourceBlock.includes(pattern)) ||
-					functionCalls.some((call) => call.startsWith("subprocess.") || call.startsWith("os.system")),
-				hasEvalExec:
-					PythonParser.DANGEROUS_FUNCTIONS.some((dangerousFn) => sourceBlock.includes(`${dangerousFn}(`)) ||
-					functionCalls.some((call) => PythonParser.DANGEROUS_FUNCTIONS.includes(call)),
+				hasFileOperations: functionCalls.some((call) =>
+					PythonParser.FILE_OPERATIONS.some((pattern) => call.includes(pattern)),
+				),
+				hasSubprocess: functionCalls.some((call) =>
+					PythonParser.SUBPROCESS_PATTERNS.some((pattern) => call.includes(pattern)),
+				),
+				hasEvalExec: functionCalls.some((call) =>
+					PythonParser.DANGEROUS_FUNCTIONS.some((dangerousFn) => call.includes(dangerousFn)),
+				),
 				imports: [...imports],
 				functionCalls,
-				stringLiterals,
+				stringLiterals: collectStringValues(node, 5),
 				assignments,
 			});
-		}
+		});
 
 		return functions;
 	}
 
-	private extractGlobalCalls(sourceCode: string, functions: FunctionInfo[]): string[] {
-		const lines = sourceCode.split("\n");
-		const functionLineNumbers = new Set<number>();
-		for (const fn of functions) {
-			const lineCount = fn.sourceCode.split("\n").length;
-			for (let line = fn.lineNumber; line < fn.lineNumber + lineCount; line += 1) {
-				functionLineNumbers.add(line);
-			}
-		}
-
+	private extractGlobalCalls(rootNode: Node): string[] {
 		const calls: string[] = [];
-		for (const [index, line] of lines.entries()) {
-			const lineNumber = index + 1;
-			if (functionLineNumbers.has(lineNumber)) {
+		for (const node of rootNode.namedChildren) {
+			if (node.type !== "expression_statement") {
 				continue;
 			}
-			for (const call of extractCallNames(line)) {
-				calls.push(call);
-			}
-		}
-		return unique(calls);
-	}
-
-	private extractClassAttributes(sourceCode: string): ClassAttributeInfo[] {
-		const lines = sourceCode.split("\n");
-		const attributes: ClassAttributeInfo[] = [];
-		for (let index = 0; index < lines.length; index += 1) {
-			const classLine = lines[index] ?? "";
-			const classMatch = classLine.match(/^(\s*)class\s+[A-Za-z_][A-Za-z0-9_]*\s*(?:\([^)]*\))?\s*:/u);
-			if (!classMatch) {
+			const expression = node.firstNamedChild;
+			if (expression?.type !== "call") {
 				continue;
 			}
-
-			const classIndent = classMatch[1]?.length ?? 0;
-			for (let innerIndex = index + 1; innerIndex < lines.length; innerIndex += 1) {
-				const innerLine = lines[innerIndex] ?? "";
-				if (innerLine.trim().length === 0) {
-					continue;
-				}
-				const innerIndent = (innerLine.match(/^\s*/u)?.[0] ?? "").length;
-				if (innerIndent <= classIndent) {
-					index = innerIndex - 1;
-					break;
-				}
-
-				const attrMatch = innerLine.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(['"])(.*?)\2/u);
-				if (!attrMatch) {
-					continue;
-				}
-				attributes.push({
-					name: attrMatch[1] ?? "",
-					value: attrMatch[3] ?? "",
-				});
+			const callName = extractCallName(expression);
+			if (callName !== null && callName.length > 0) {
+				calls.push(callName);
 			}
 		}
-		return attributes;
+		return calls;
 	}
 }

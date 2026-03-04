@@ -65,3 +65,6 @@ For Stage 2C `PipelineAnalyzer._isExecutionStep`, implemented shell-like token s
 
 ## D-022: Stage 3 parser/context APIs are async-first around web-tree-sitter initialization
 Stage 3A skeleton uses async method signatures for parser setup and parsing entry points (`TreeSitterSetup.initialize/loadLanguage/createParser`, `PythonParser.parse`, `ContextExtractor.extractContext/extractFunctionContexts`) so we can model `web-tree-sitter`'s required async startup and WASM grammar loading without later API churn. Alternative considered: preserving purely synchronous parser interfaces and hiding async setup internally, rejected because it would require unsafe global side effects or blocking patterns that are brittle in Bun/ESM.
+
+## D-023: Stage 3A parser treats any tree-sitter syntax-error tree as parse failure
+`PythonParser.parse()` now returns `false` whenever tree-sitter produces a tree whose root has errors (`rootNode.hasError`), instead of trying to salvage partial CST output. This preserves Python parity with `ast.parse()` semantics used by downstream analyzer code paths (parseable script required before context extraction). Alternative considered: best-effort extraction from error-tolerant trees, rejected for Stage 3 parity because it would diverge from Python behavior and make parse-failure tests nondeterministic.

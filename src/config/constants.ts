@@ -4,29 +4,33 @@ import { fileURLToPath } from "node:url";
 const currentPath = fileURLToPath(import.meta.url);
 const currentDirectory = dirname(currentPath);
 
-export class SkillScannerConstants {
-	public static readonly VERSION = "0.0.0-dev";
-	public static readonly PROJECT_ROOT = resolve(currentDirectory, "..", "..");
-	public static readonly PACKAGE_ROOT = resolve(currentDirectory, "..");
-	public static readonly DATA_DIR = resolve(SkillScannerConstants.PACKAGE_ROOT, "data");
-	public static readonly PROMPTS_DIR = resolve(SkillScannerConstants.DATA_DIR, "prompts");
-	public static readonly YARA_RULES_DIR = resolve(SkillScannerConstants.DATA_DIR, "packs", "core", "yara");
-	public static readonly SIGNATURES_DIR = resolve(SkillScannerConstants.DATA_DIR, "packs", "core", "signatures");
-	public static readonly DEFAULT_MAX_FILE_SIZE_MB = 10;
-	public static readonly DEFAULT_SCAN_TIMEOUT = 300;
-	public static readonly DEFAULT_LLM_MODEL = "claude-3-5-sonnet-20241022";
-	public static readonly DEFAULT_LLM_MAX_TOKENS = 4000;
-	public static readonly DEFAULT_LLM_TEMPERATURE = 0;
+const PROJECT_ROOT = resolve(currentDirectory, "..", "..");
+const PACKAGE_ROOT = resolve(currentDirectory, "..");
+const DATA_DIR = resolve(PACKAGE_ROOT, "data");
+const PROMPTS_DIR = resolve(DATA_DIR, "prompts");
+const YARA_RULES_DIR = resolve(DATA_DIR, "packs", "core", "yara");
+const SIGNATURES_DIR = resolve(DATA_DIR, "packs", "core", "signatures");
 
-	public static getPromptsPath(): string {
-		return SkillScannerConstants.PROMPTS_DIR;
-	}
-
-	public static getDataPath(): string {
-		return SkillScannerConstants.DATA_DIR;
-	}
-
-	public static getYaraRulesPath(): string {
-		return SkillScannerConstants.YARA_RULES_DIR;
-	}
-}
+export const SkillScannerConstants = {
+	VERSION: "0.0.0-dev",
+	PROJECT_ROOT,
+	PACKAGE_ROOT,
+	DATA_DIR,
+	PROMPTS_DIR,
+	YARA_RULES_DIR,
+	SIGNATURES_DIR,
+	DEFAULT_MAX_FILE_SIZE_MB: 10,
+	DEFAULT_SCAN_TIMEOUT: 300,
+	DEFAULT_LLM_MODEL: "claude-3-5-sonnet-20241022",
+	DEFAULT_LLM_MAX_TOKENS: 4000,
+	DEFAULT_LLM_TEMPERATURE: 0,
+	getPromptsPath(): string {
+		return PROMPTS_DIR;
+	},
+	getDataPath(): string {
+		return DATA_DIR;
+	},
+	getYaraRulesPath(): string {
+		return YARA_RULES_DIR;
+	},
+} as const;

@@ -165,9 +165,23 @@ export class BytecodeAnalyzer extends BaseAnalyzer {
 			const flags = data.readUInt32LE(4);
 			let cursor = 8;
 			if ((flags & 0x1) !== 0) {
+				// PEP 552 hash-based pyc header: 8-byte source hash.
+				if (cursor + 8 > data.length) {
+					return null;
+				}
 				cursor += 8;
 			} else {
-				cursor += 8;
+				// Timestamp-based pyc header: 4-byte timestamp + 4-byte source size.
+				if (cursor + 4 > data.length) {
+					return null;
+				}
+				data.readUInt32LE(cursor);
+				cursor += 4;
+				if (cursor + 4 > data.length) {
+					return null;
+				}
+				data.readUInt32LE(cursor);
+				cursor += 4;
 			}
 			if (cursor >= data.length) {
 				return null;

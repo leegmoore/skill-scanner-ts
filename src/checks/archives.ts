@@ -1,4 +1,5 @@
 import type { ScanPolicy } from "../policy/scan-policy.js";
+import { ContentExtractor, ExtractionLimits } from "../core/extractors/content-extractor.js";
 import type { Finding } from "../types/models.js";
 import type { Skill } from "../types/skill.js";
 
@@ -11,6 +12,11 @@ export const ARCHIVE_RULE_IDS = [
 	"OFFICE_EMBEDDED_OLE",
 ] as const;
 
-export function checkArchives(_skill: Skill, _policy: ScanPolicy): Finding[] {
-	return [];
+export function checkArchives(skill: Skill, _policy: ScanPolicy): Finding[] {
+	const extractor = new ContentExtractor(new ExtractionLimits());
+	try {
+		return extractor.extractSkillArchives(skill.files).findings;
+	} finally {
+		extractor.cleanup();
+	}
 }

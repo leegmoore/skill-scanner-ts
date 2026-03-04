@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -38,6 +39,14 @@ function bytesLength(path: string): number {
 	} catch {
 		return 0;
 	}
+}
+
+function compressTar(bytes: Buffer, command: "bzip2" | "xz"): Buffer {
+	const compressed = spawnSync(command, ["-zc"], { encoding: "buffer", input: bytes, maxBuffer: 32 * 1024 * 1024 });
+	if (compressed.error !== undefined || compressed.status !== 0 || !Buffer.isBuffer(compressed.stdout)) {
+		throw new Error(`Failed to create ${command} archive fixture`);
+	}
+	return compressed.stdout;
 }
 
 describe("ContentExtractor ZIP extraction", () => {
@@ -234,6 +243,40 @@ describe("ContentExtractor TAR extraction", () => {
 
 			const traversalFindings = result.findings.filter((finding) => finding.ruleId === "ARCHIVE_PATH_TRAVERSAL");
 			expect(traversalFindings.length).toBeGreaterThanOrEqual(1);
+			extractor.cleanup();
+		});
+	});
+
+	test("extracts tar.bz2 archives", () => {
+		withTempDir("extractor-tarbz2-simple", (dir) => {
+			const tarBz2Path = writeArchive(
+				dir,
+				"test.tar.bz2",
+				compressTar(buildTarArchive([{ name: "script.py", data: "print('hello')" }]), "bzip2"),
+			);
+
+			const extractor = new ContentExtractor();
+			const result = extractor.extractSkillArchives([makeSkillFile(tarBz2Path, "test.tar.bz2")]);
+
+			expect(result.totalExtractedCount).toBeGreaterThanOrEqual(1);
+			expect(result.extractedFiles.some((file) => file.relativePath.includes("script.py"))).toBe(true);
+			extractor.cleanup();
+		});
+	});
+
+	test("extracts tar.xz archives", () => {
+		withTempDir("extractor-tarxz-simple", (dir) => {
+			const tarXzPath = writeArchive(
+				dir,
+				"test.tar.xz",
+				compressTar(buildTarArchive([{ name: "script.py", data: "print('hello')" }]), "xz"),
+			);
+
+			const extractor = new ContentExtractor();
+			const result = extractor.extractSkillArchives([makeSkillFile(tarXzPath, "test.tar.xz")]);
+
+			expect(result.totalExtractedCount).toBeGreaterThanOrEqual(1);
+			expect(result.extractedFiles.some((file) => file.relativePath.includes("script.py"))).toBe(true);
 			extractor.cleanup();
 		});
 	});

@@ -29,8 +29,15 @@ function cloneThreatRecord(record: Record<string, ThreatInfo>): Record<string, T
 	return Object.fromEntries(Object.entries(record).map(([key, value]) => [key, { ...value }]));
 }
 
-export class ThreatMapping {
-	public static LLM_THREATS: Record<string, ThreatInfo> = {
+function replaceRecordValues<T>(target: Record<string, T>, replacement: Record<string, T>): void {
+	for (const key of Object.keys(target)) {
+		delete target[key];
+	}
+	Object.assign(target, replacement);
+}
+
+export namespace ThreatMapping {
+	export const LLM_THREATS: Record<string, ThreatInfo> = {
 		"PROMPT INJECTION": {
 			scanner_category: "PROMPT INJECTION",
 			severity: "HIGH",
@@ -83,7 +90,7 @@ export class ThreatMapping {
 		},
 	};
 
-	public static YARA_THREATS: Record<string, ThreatInfo> = {
+	export const YARA_THREATS: Record<string, ThreatInfo> = {
 		"COMMAND INJECTION": {
 			scanner_category: "INJECTION ATTACK",
 			severity: "CRITICAL",
@@ -245,7 +252,7 @@ export class ThreatMapping {
 		},
 	};
 
-	public static BEHAVIORAL_THREATS: Record<string, ThreatInfo> = {
+	export const BEHAVIORAL_THREATS: Record<string, ThreatInfo> = {
 		"PROMPT INJECTION": {
 			scanner_category: "PROMPT INJECTION",
 			severity: "HIGH",
@@ -266,7 +273,7 @@ export class ThreatMapping {
 		},
 	};
 
-	public static AITECH_TO_CATEGORY: Record<string, string> = {
+	export const AITECH_TO_CATEGORY: Record<string, string> = {
 		"AITech-1.1": "prompt_injection",
 		"AITech-1.2": "prompt_injection",
 		"AITech-2.1": "social_engineering",
@@ -281,7 +288,7 @@ export class ThreatMapping {
 		"AITech-99.9": "policy_violation",
 	};
 
-	public static getThreatMapping(analyzer: string, threatName: string): ThreatInfo {
+	export function getThreatMapping(analyzer: string, threatName: string): ThreatInfo {
 		const analyzerMap: Record<string, Record<string, ThreatInfo>> = {
 			llm: ThreatMapping.LLM_THREATS,
 			yara: ThreatMapping.YARA_THREATS,
@@ -312,11 +319,11 @@ export class ThreatMapping {
 		};
 	}
 
-	public static getThreatCategoryFromAitech(aitechCode: string): string {
+	export function getThreatCategoryFromAitech(aitechCode: string): string {
 		return ThreatMapping.AITECH_TO_CATEGORY[aitechCode] ?? "policy_violation";
 	}
 
-	public static getThreatMappingByAitech(aitechCode: string): ThreatInfo {
+	export function getThreatMappingByAitech(aitechCode: string): ThreatInfo {
 		const threatDicts: Array<Record<string, ThreatInfo>> = [
 			ThreatMapping.LLM_THREATS,
 			ThreatMapping.YARA_THREATS,
@@ -341,7 +348,7 @@ export class ThreatMapping {
 		};
 	}
 
-	public static getFrameworkMappingsForThreat(analyzer: string, threatName: string): string[] {
+	export function getFrameworkMappingsForThreat(analyzer: string, threatName: string): string[] {
 		const mapping = ThreatMapping.getThreatMapping(analyzer, threatName);
 		const aitechCode = mapping.aitech ?? "";
 		const aisubtechCode = mapping.aisubtech ?? "";
@@ -397,10 +404,10 @@ const BASE_BEHAVIORAL_THREATS = cloneThreatRecord(ThreatMapping.BEHAVIORAL_THREA
 const BASE_AITECH_TO_CATEGORY = { ...ThreatMapping.AITECH_TO_CATEGORY };
 
 function resetThreatMappingDefaults(): void {
-	ThreatMapping.LLM_THREATS = cloneThreatRecord(BASE_LLM_THREATS);
-	ThreatMapping.YARA_THREATS = cloneThreatRecord(BASE_YARA_THREATS);
-	ThreatMapping.BEHAVIORAL_THREATS = cloneThreatRecord(BASE_BEHAVIORAL_THREATS);
-	ThreatMapping.AITECH_TO_CATEGORY = { ...BASE_AITECH_TO_CATEGORY };
+	replaceRecordValues(ThreatMapping.LLM_THREATS, cloneThreatRecord(BASE_LLM_THREATS));
+	replaceRecordValues(ThreatMapping.YARA_THREATS, cloneThreatRecord(BASE_YARA_THREATS));
+	replaceRecordValues(ThreatMapping.BEHAVIORAL_THREATS, cloneThreatRecord(BASE_BEHAVIORAL_THREATS));
+	replaceRecordValues(ThreatMapping.AITECH_TO_CATEGORY, { ...BASE_AITECH_TO_CATEGORY });
 }
 
 function applyCustomThreatMappingPayload(payload: Record<string, unknown>): void {
@@ -417,17 +424,18 @@ function applyCustomThreatMappingPayload(payload: Record<string, unknown>): void
 				throw new Error(`${key} override must be an object`);
 			}
 			const attr = keyMap[lower];
-			ThreatMapping[attr] = mergeThreatDict(ThreatMapping[attr], value as Record<string, unknown>);
+			const merged = mergeThreatDict(ThreatMapping[attr], value as Record<string, unknown>);
+			replaceRecordValues(ThreatMapping[attr], merged);
 			continue;
 		}
 		if (lower === "aitech_to_category" || lower === "aitech_category_map") {
 			if (!value || typeof value !== "object" || Array.isArray(value)) {
 				throw new Error(`${key} override must be an object`);
 			}
-			ThreatMapping.AITECH_TO_CATEGORY = {
-				...ThreatMapping.AITECH_TO_CATEGORY,
-				...Object.fromEntries(Object.entries(value).map(([mapKey, mapValue]) => [String(mapKey), String(mapValue)])),
-			};
+			Object.assign(
+				ThreatMapping.AITECH_TO_CATEGORY,
+				Object.fromEntries(Object.entries(value).map(([mapKey, mapValue]) => [String(mapKey), String(mapValue)])),
+			);
 		}
 	}
 }

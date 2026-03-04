@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import { extname } from "pathe";
 import { generateFindingId } from "./helpers.js";
+import { checkExtensionMismatch } from "../core/file-magic.js";
 import type { ScanPolicy } from "../policy/scan-policy.js";
 import type { Finding } from "../types/models.js";
 import { Finding as FindingModel } from "../types/models.js";
@@ -10,11 +12,51 @@ export function checkBinaryFiles(skill: Skill, policy: ScanPolicy): Finding[] {
 	const inertExtensions = policy.fileClassification.inertExtensions;
 	const structuredExtensions = policy.fileClassification.structuredExtensions;
 	const archiveExtensions = policy.fileClassification.archiveExtensions;
+	const minConfidence = policy.analysisThresholds.minConfidencePct / 100;
+	const allowScriptShebangTextExtensions = policy.fileClassification.allowScriptShebangTextExtensions;
+	const shebangCompatibleExtensions = policy.fileClassification.scriptShebangExtensions;
 
 	for (const skillFile of skill.files) {
-		let extension = extname(skillFile.relativePath).toLowerCase();
-		if (skillFile.relativePath.toLowerCase().endsWith(".tar.gz")) {
+		const relativePathLower = skillFile.relativePath.toLowerCase();
+		let extension = extname(relativePathLower).toLowerCase();
+		if (relativePathLower.endsWith(".tar.gz")) {
 			extension = ".tar.gz";
+		} else if (relativePathLower.endsWith(".tar.bz2")) {
+			extension = ".tar.bz2";
+		} else if (relativePathLower.endsWith(".tar.xz")) {
+			extension = ".tar.xz";
+		}
+
+		if (existsSync(skillFile.path)) {
+			const mismatch = checkExtensionMismatch(
+				skillFile.path,
+				minConfidence,
+				allowScriptShebangTextExtensions,
+				shebangCompatibleExtensions,
+			);
+			if (mismatch !== null) {
+				const [mismatchSeverity, mismatchDescription, magicMatch] = mismatch;
+				const severity = mismatchSeverity === "CRITICAL" ? "CRITICAL" : mismatchSeverity === "HIGH" ? "HIGH" : "MEDIUM";
+				findings.push(
+					new FindingModel({
+						id: generateFindingId("FILE_MAGIC_MISMATCH", skillFile.relativePath),
+						ruleId: "FILE_MAGIC_MISMATCH",
+						category: "obfuscation",
+						severity,
+						title: "File extension does not match actual content type",
+						description: mismatchDescription,
+						filePath: skillFile.relativePath,
+						remediation: "Rename the file to match its actual content type, or remove it if it appears malicious.",
+						analyzer: "static",
+						metadata: {
+							actual_type: magicMatch.contentType,
+							actual_family: magicMatch.contentFamily,
+							claimed_extension: extension,
+							confidence_score: magicMatch.score,
+						},
+					}),
+				);
+			}
 		}
 
 		if (skillFile.fileType !== "binary") {

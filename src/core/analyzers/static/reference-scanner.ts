@@ -113,7 +113,9 @@ function canonicalDisplayPath(skill: Skill, resolvedPath: string, fallback: stri
 			if (realpathSync(skillFile.path) === resolvedRealPath) {
 				return skillFile.relativePath;
 			}
-		} catch {}
+		} catch (error) {
+			console.warn(`Failed to resolve realpath for skill file '${skillFile.path}': ${String(error)}`);
+		}
 	}
 	return fallback;
 }
@@ -163,7 +165,8 @@ function scanReferencesRecursive(
 		if (dedupeReferenceAliases) {
 			try {
 				visitedKey = realpathSync(resolvedPath);
-			} catch {
+			} catch (error) {
+				console.warn(`Failed to resolve realpath for reference '${resolvedPath}': ${String(error)}`);
 				visitedKey = resolvedPath;
 			}
 		}
@@ -177,13 +180,16 @@ function scanReferencesRecursive(
 		if (dedupeReferenceAliases) {
 			try {
 				displayPath = canonicalDisplayPath(skill, resolvedPath, displayPath);
-			} catch {}
+			} catch (error) {
+				console.warn(`Failed to canonicalize display path for '${resolvedPath}': ${String(error)}`);
+			}
 		}
 
 		let content = "";
 		try {
 			content = readFileSync(resolvedPath, "utf-8");
-		} catch {
+		} catch (error) {
+			console.warn(`Failed to scan reference '${resolvedPath}': ${String(error)}`);
 			continue;
 		}
 

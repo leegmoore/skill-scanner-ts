@@ -6,6 +6,15 @@ import { Finding as FindingModel } from "../../../types/models.js";
 import type { Skill } from "../../../types/skill.js";
 import { ThreatMapping } from "../../../threats/threat-mapping.js";
 
+const EXCEPTION_PATTERNS = [
+	/except\s+(EOFError|StopIteration|KeyboardInterrupt|Exception|BaseException)/u,
+	/except\s*:/u,
+	/break\s*$/mu,
+	/return\s*$/mu,
+	/sys\.exit\s*\(/u,
+	/raise\s+StopIteration/u,
+];
+
 export function runSignatureMatching(skill: Skill, ruleLoader: RuleLoader, policy: ScanPolicy): Finding[] {
 	const findings: Finding[] = [];
 
@@ -59,12 +68,26 @@ export function runSignatureMatching(skill: Skill, ruleLoader: RuleLoader, polic
 
 			const matches = rule.scanContent(content, skillFile.relativePath);
 			for (const match of matches) {
+				if (
+					rule.id === "RESOURCE_ABUSE_INFINITE_LOOP" &&
+					skillFile.fileType === "python" &&
+					isLoopWithExceptionHandler(content, match.lineNumber, policy.analysisThresholds.exceptionHandlerContextLines)
+				) {
+					continue;
+				}
 				findings.push(createFindingFromRuleMatch(rule, match, "static"));
 			}
 		}
 	}
 
 	return findings;
+}
+
+function isLoopWithExceptionHandler(content: string, loopLineNum: number, contextSize: number): boolean {
+	const lines = content.split("\n");
+	const contextLines = lines.slice(loopLineNum - 1, Math.min(loopLineNum + contextSize, lines.length));
+	const contextText = contextLines.join("\n");
+	return EXCEPTION_PATTERNS.some((pattern) => pattern.test(contextText));
 }
 
 export function createFindingFromRuleMatch(rule: SecurityRule, match: RuleMatch, analyzer = "static"): Finding {

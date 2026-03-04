@@ -167,7 +167,119 @@ function countNewlines(text: string): number {
 }
 
 function tokenizeShell(execLine: string): string[] {
-	return Array.from(execLine.matchAll(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\S+/g), (match) => match[0]);
+	const tokens: string[] = [];
+	let current = "";
+	let inSingleQuote = false;
+	let inDoubleQuote = false;
+	let escaping = false;
+
+	for (const char of execLine) {
+		if (escaping) {
+			current += char;
+			escaping = false;
+			continue;
+		}
+
+		if (char === "\\") {
+			if (inSingleQuote) {
+				current += char;
+			} else {
+				escaping = true;
+			}
+			continue;
+		}
+
+		if (char === "'" && !inDoubleQuote) {
+			inSingleQuote = !inSingleQuote;
+			current += char;
+			continue;
+		}
+
+		if (char === '"' && !inSingleQuote) {
+			inDoubleQuote = !inDoubleQuote;
+			current += char;
+			continue;
+		}
+
+		if (!inSingleQuote && !inDoubleQuote && /\s/u.test(char)) {
+			if (current.length > 0) {
+				tokens.push(current);
+				current = "";
+			}
+			continue;
+		}
+
+		current += char;
+	}
+
+	if (escaping) {
+		current += "\\";
+	}
+	if (current.length > 0) {
+		tokens.push(current);
+	}
+
+	return tokens;
+}
+
+function splitPipelineSegments(raw: string): string[] {
+	const segments: string[] = [];
+	let current = "";
+	let inSingleQuote = false;
+	let inDoubleQuote = false;
+	let escaping = false;
+
+	for (let index = 0; index < raw.length; index += 1) {
+		const char = raw[index] ?? "";
+
+		if (escaping) {
+			current += char;
+			escaping = false;
+			continue;
+		}
+
+		if (char === "\\") {
+			if (inSingleQuote) {
+				current += char;
+			} else {
+				escaping = true;
+			}
+			continue;
+		}
+
+		if (char === "'" && !inDoubleQuote) {
+			inSingleQuote = !inSingleQuote;
+			current += char;
+			continue;
+		}
+
+		if (char === '"' && !inSingleQuote) {
+			inDoubleQuote = !inDoubleQuote;
+			current += char;
+			continue;
+		}
+
+		if (!inSingleQuote && !inDoubleQuote && char === "|") {
+			const prev = raw[index - 1] ?? "";
+			const next = raw[index + 1] ?? "";
+			if (prev !== "|" && next !== "|") {
+				const trimmed = current.trim();
+				if (trimmed.length > 0) {
+					segments.push(trimmed);
+				}
+				current = "";
+				continue;
+			}
+		}
+
+		current += char;
+	}
+
+	const trailing = current.trim();
+	if (trailing.length > 0) {
+		segments.push(trailing);
+	}
+	return segments;
 }
 
 function stripSurroundingQuotes(token: string): string {
@@ -314,10 +426,7 @@ export class PipelineAnalyzer extends BaseAnalyzer {
 	}
 
 	public _parsePipeline(raw: string, sourceFile: string, lineNumber: number): PipelineChain | null {
-		const parts = raw
-			.split(/\s*\|\s*(?!\|)/)
-			.map((part) => part.trim())
-			.filter((part) => part.length > 0);
+		const parts = splitPipelineSegments(raw);
 		if (parts.length < 2) {
 			return null;
 		}
@@ -330,7 +439,7 @@ export class PipelineAnalyzer extends BaseAnalyzer {
 		};
 
 		for (const part of parts) {
-			const tokens = part.split(/\s+/).filter((token) => token.length > 0);
+			const tokens = tokenizeShell(part).filter((token) => token.length > 0);
 			if (tokens.length === 0 || tokens[0] === undefined) {
 				continue;
 			}

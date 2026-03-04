@@ -1,7 +1,17 @@
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	lstatSync,
+	mkdtempSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join } from "pathe";
 import { gunzipSync, inflateRawSync } from "node:zlib";
+import { spawnSync } from "node:child_process";
 
 import { generateFindingId } from "../../checks/helpers.js";
 import type { Finding } from "../../types/models.js";
@@ -238,6 +248,14 @@ function inflateZipEntry(entry: ZipEntry): Buffer {
 	throw new Error(`Unsupported ZIP compression method: ${entry.compressionMethod}`);
 }
 
+function isSymlinkOnDisk(path: string): boolean {
+	try {
+		return lstatSync(path).isSymbolicLink();
+	} catch {
+		return false;
+	}
+}
+
 export class ContentExtractor {
 	public static readonly ZIP_EXTENSIONS = new Set([
 		".zip",
@@ -444,6 +462,27 @@ export class ContentExtractor {
 			mkdirSync(dirname(outputPath), { recursive: true });
 			const data = inflateZipEntry(entry);
 			writeFileSync(outputPath, data);
+			if (isSymlinkOnDisk(outputPath)) {
+				try {
+					unlinkSync(outputPath);
+				} catch {
+					// Best-effort cleanup.
+				}
+				result.findings.push(
+					new FindingModel({
+						id: generateFindingId("ARCHIVE_SYMLINK", `${sourceRelativePath}:${entry.name}`),
+						ruleId: "ARCHIVE_SYMLINK",
+						category: "command_injection",
+						severity: "CRITICAL",
+						title: "Symlink created during archive extraction",
+						description: `Extracting '${entry.name}' from ${sourceRelativePath} created a symbolic link on disk. The link has been removed.`,
+						filePath: sourceRelativePath,
+						remediation: "Remove symbolic links from the archive and include files directly.",
+						analyzer: "static",
+					}),
+				);
+				continue;
+			}
 
 			result.totalExtractedCount += 1;
 			result.totalExtractedSize += entry.uncompressedSize;
@@ -484,13 +523,15 @@ export class ContentExtractor {
 	}
 
 	private extractTar(archivePath: string, sourceRelativePath: string, result: ExtractionResult, depth: number): void {
-		let data = readFileSync(archivePath);
+		let data: Buffer = Buffer.from(readFileSync(archivePath));
 		const pathLower = archivePath.toLowerCase();
 		try {
 			if (pathLower.endsWith(".tar.gz") || pathLower.endsWith(".tgz")) {
 				data = gunzipSync(data);
-			} else if (pathLower.endsWith(".tar.bz2") || pathLower.endsWith(".tar.xz")) {
-				throw new Error("Unsupported TAR compression");
+			} else if (pathLower.endsWith(".tar.bz2")) {
+				data = this.decompressWithCommand("bzip2", archivePath);
+			} else if (pathLower.endsWith(".tar.xz")) {
+				data = this.decompressWithCommand("xz", archivePath);
 			}
 
 			const entries = parseTarEntries(data);
@@ -546,6 +587,27 @@ export class ContentExtractor {
 				const outputPath = join(tempDir, entry.name);
 				mkdirSync(dirname(outputPath), { recursive: true });
 				writeFileSync(outputPath, entry.data);
+				if (isSymlinkOnDisk(outputPath)) {
+					try {
+						unlinkSync(outputPath);
+					} catch {
+						// Best-effort cleanup.
+					}
+					result.findings.push(
+						new FindingModel({
+							id: generateFindingId("ARCHIVE_SYMLINK", `${sourceRelativePath}:${entry.name}`),
+							ruleId: "ARCHIVE_SYMLINK",
+							category: "command_injection",
+							severity: "CRITICAL",
+							title: "Symlink created during archive extraction",
+							description: `Extracting '${entry.name}' from ${sourceRelativePath} created a symbolic link on disk. The link has been removed.`,
+							filePath: sourceRelativePath,
+							remediation: "Remove symbolic links from the archive and include files directly.",
+							analyzer: "static",
+						}),
+					);
+					continue;
+				}
 				result.totalExtractedCount += 1;
 				result.totalExtractedSize += entry.size;
 
@@ -589,6 +651,21 @@ export class ContentExtractor {
 				}),
 			);
 		}
+	}
+
+	private decompressWithCommand(command: "bzip2" | "xz", archivePath: string): Buffer {
+		const maxBuffer = Math.max(this.limits.maxTotalSizeBytes * 2, 64 * 1024 * 1024);
+		const result = spawnSync(command, ["-dc", archivePath], { encoding: "buffer", maxBuffer });
+		if (result.error !== undefined) {
+			throw new Error(`${command} decompression failed: ${result.error.message}`);
+		}
+		if (result.status !== 0) {
+			const stderr = Buffer.isBuffer(result.stderr)
+				? result.stderr.toString("utf-8")
+				: String(result.stderr ?? "unknown error");
+			throw new Error(`${command} decompression failed: ${stderr.trim()}`);
+		}
+		return Buffer.isBuffer(result.stdout) ? Buffer.from(result.stdout) : Buffer.from(result.stdout ?? "");
 	}
 
 	private extractNestedArchives(sourceRelativePath: string, result: ExtractionResult, depth: number): void {

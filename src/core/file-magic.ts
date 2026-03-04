@@ -128,84 +128,68 @@ const DEFAULT_SHEBANG_COMPATIBLE_EXTENSIONS = new Set([".py", ".sh", ".bash", ".
 
 const BENIGN_TEXT_LABELS = new Set(["txt", "txtascii", "txtutf8", "txtutf16", "randomascii", "randomtxt", "empty"]);
 
-const MAGIC_SIGNATURES: Array<[number, Uint8Array, MagicMatch]> = [
-	[0, Uint8Array.from([0x7f, 0x45, 0x4c, 0x46]), new MagicMatch("executable/elf", "executable", "ELF executable")],
+const MAGIC_SIGNATURES: Array<[number, Buffer, MagicMatch]> = [
+	[0, Buffer.from([0x7f, 0x45, 0x4c, 0x46]), new MagicMatch("executable/elf", "executable", "ELF executable")],
 	[0, Buffer.from("MZ"), new MagicMatch("executable/pe", "executable", "PE/Windows executable")],
 	[
 		0,
-		Uint8Array.from([0xfe, 0xed, 0xfa, 0xce]),
+		Buffer.from([0xfe, 0xed, 0xfa, 0xce]),
 		new MagicMatch("executable/macho32", "executable", "Mach-O 32-bit executable"),
 	],
 	[
 		0,
-		Uint8Array.from([0xfe, 0xed, 0xfa, 0xcf]),
+		Buffer.from([0xfe, 0xed, 0xfa, 0xcf]),
 		new MagicMatch("executable/macho64", "executable", "Mach-O 64-bit executable"),
 	],
 	[
 		0,
-		Uint8Array.from([0xce, 0xfa, 0xed, 0xfe]),
+		Buffer.from([0xce, 0xfa, 0xed, 0xfe]),
 		new MagicMatch("executable/macho32le", "executable", "Mach-O 32-bit (LE) executable"),
 	],
 	[
 		0,
-		Uint8Array.from([0xcf, 0xfa, 0xed, 0xfe]),
+		Buffer.from([0xcf, 0xfa, 0xed, 0xfe]),
 		new MagicMatch("executable/macho64le", "executable", "Mach-O 64-bit (LE) executable"),
 	],
 	[
 		0,
-		Uint8Array.from([0xca, 0xfe, 0xba, 0xbe]),
+		Buffer.from([0xca, 0xfe, 0xba, 0xbe]),
 		new MagicMatch("executable/macho_universal", "executable", "Mach-O Universal binary"),
 	],
 	[0, Buffer.from("PK\x03\x04"), new MagicMatch("archive/zip", "archive", "ZIP archive")],
 	[0, Buffer.from("PK\x05\x06"), new MagicMatch("archive/zip_empty", "archive", "ZIP archive (empty)")],
 	[0, Buffer.from("PK\x07\x08"), new MagicMatch("archive/zip_spanned", "archive", "ZIP archive (spanned)")],
-	[0, Uint8Array.from([0x1f, 0x8b]), new MagicMatch("archive/gzip", "archive", "GZIP compressed")],
+	[0, Buffer.from([0x1f, 0x8b]), new MagicMatch("archive/gzip", "archive", "GZIP compressed")],
 	[0, Buffer.from("BZh"), new MagicMatch("archive/bzip2", "archive", "BZIP2 compressed")],
-	[0, Uint8Array.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]), new MagicMatch("archive/xz", "archive", "XZ compressed")],
-	[0, Uint8Array.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]), new MagicMatch("archive/7z", "archive", "7-Zip archive")],
-	[0, Uint8Array.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07]), new MagicMatch("archive/rar", "archive", "RAR archive")],
+	[0, Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]), new MagicMatch("archive/xz", "archive", "XZ compressed")],
+	[0, Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]), new MagicMatch("archive/7z", "archive", "7-Zip archive")],
+	[0, Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07]), new MagicMatch("archive/rar", "archive", "RAR archive")],
 	[257, Buffer.from("ustar"), new MagicMatch("archive/tar", "archive", "TAR archive")],
-	[
-		0,
-		Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-		new MagicMatch("image/png", "image", "PNG image"),
-	],
-	[0, Uint8Array.from([0xff, 0xd8, 0xff]), new MagicMatch("image/jpeg", "image", "JPEG image")],
+	[0, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), new MagicMatch("image/png", "image", "PNG image")],
+	[0, Buffer.from([0xff, 0xd8, 0xff]), new MagicMatch("image/jpeg", "image", "JPEG image")],
 	[0, Buffer.from("GIF87a"), new MagicMatch("image/gif", "image", "GIF image (87a)")],
 	[0, Buffer.from("GIF89a"), new MagicMatch("image/gif", "image", "GIF image (89a)")],
 	[0, Buffer.from("BM"), new MagicMatch("image/bmp", "image", "BMP image")],
 	[0, Buffer.from("RIFF"), new MagicMatch("image/webp", "image", "WebP image")],
-	[0, Uint8Array.from([0x49, 0x49, 0x2a, 0x00]), new MagicMatch("image/tiff", "image", "TIFF image (LE)")],
-	[0, Uint8Array.from([0x4d, 0x4d, 0x00, 0x2a]), new MagicMatch("image/tiff", "image", "TIFF image (BE)")],
-	[0, Uint8Array.from([0x00, 0x00, 0x01, 0x00]), new MagicMatch("image/ico", "image", "ICO image")],
+	[0, Buffer.from([0x49, 0x49, 0x2a, 0x00]), new MagicMatch("image/tiff", "image", "TIFF image (LE)")],
+	[0, Buffer.from([0x4d, 0x4d, 0x00, 0x2a]), new MagicMatch("image/tiff", "image", "TIFF image (BE)")],
+	[0, Buffer.from([0x00, 0x00, 0x01, 0x00]), new MagicMatch("image/ico", "image", "ICO image")],
 	[0, Buffer.from("%PDF"), new MagicMatch("document/pdf", "document", "PDF document")],
 	[
 		0,
 		Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
 		new MagicMatch("document/ole", "document", "OLE/MS Office document"),
 	],
-	[
-		0,
-		Uint8Array.from([0xa7, 0x0d, 0x0d, 0x0a]),
-		new MagicMatch("bytecode/python", "bytecode", "Python bytecode (3.11)"),
-	],
-	[
-		0,
-		Uint8Array.from([0xcb, 0x0d, 0x0d, 0x0a]),
-		new MagicMatch("bytecode/python", "bytecode", "Python bytecode (3.12)"),
-	],
-	[
-		0,
-		Uint8Array.from([0xef, 0x0d, 0x0d, 0x0a]),
-		new MagicMatch("bytecode/python", "bytecode", "Python bytecode (3.13)"),
-	],
-	[0, Uint8Array.from([0x00, 0x01, 0x00, 0x00]), new MagicMatch("font/ttf", "font", "TrueType font")],
+	[0, Buffer.from([0xa7, 0x0d, 0x0d, 0x0a]), new MagicMatch("bytecode/python", "bytecode", "Python bytecode (3.11)")],
+	[0, Buffer.from([0xcb, 0x0d, 0x0d, 0x0a]), new MagicMatch("bytecode/python", "bytecode", "Python bytecode (3.12)")],
+	[0, Buffer.from([0xef, 0x0d, 0x0d, 0x0a]), new MagicMatch("bytecode/python", "bytecode", "Python bytecode (3.13)")],
+	[0, Buffer.from([0x00, 0x01, 0x00, 0x00]), new MagicMatch("font/ttf", "font", "TrueType font")],
 	[0, Buffer.from("OTTO"), new MagicMatch("font/otf", "font", "OpenType font")],
 	[0, Buffer.from("wOFF"), new MagicMatch("font/woff", "font", "WOFF font")],
 	[0, Buffer.from("wOF2"), new MagicMatch("font/woff2", "font", "WOFF2 font")],
 ];
 
-function hasPrefixAt(data: Uint8Array, offset: number, signature: Uint8Array): boolean {
+function hasPrefixAt(data: Buffer, offset: number, signature: Buffer): boolean {
 	if (data.length < offset + signature.length) {
 		return false;
 	}
@@ -217,7 +201,7 @@ function hasPrefixAt(data: Uint8Array, offset: number, signature: Uint8Array): b
 	return true;
 }
 
-function matchMagicBytes(data: Uint8Array): MagicMatch | null {
+function matchMagicBytes(data: Buffer): MagicMatch | null {
 	for (const [offset, signature, match] of MAGIC_SIGNATURES) {
 		if (hasPrefixAt(data, offset, signature)) {
 			return match;
@@ -226,7 +210,7 @@ function matchMagicBytes(data: Uint8Array): MagicMatch | null {
 	return null;
 }
 
-function isLikelyText(data: Uint8Array): boolean {
+function isLikelyText(data: Buffer): boolean {
 	if (data.length === 0) {
 		return false;
 	}
@@ -246,12 +230,12 @@ function isLikelyText(data: Uint8Array): boolean {
 	return controlCount / sampleSize < 0.1;
 }
 
-function detectTextualContent(data: Uint8Array): MagicMatch | null {
+function detectTextualContent(data: Buffer): MagicMatch | null {
 	if (!isLikelyText(data)) {
 		return null;
 	}
 
-	const text = Buffer.from(data).toString("utf-8");
+	const text = data.toString("utf-8");
 	const lines = text.split(/\r?\n/u);
 	const firstLine = (lines[0] ?? "").trim();
 	const normalized = text.toLowerCase();
@@ -309,7 +293,7 @@ function detectTextualContent(data: Uint8Array): MagicMatch | null {
 	return new MagicMatch("text/txt", "text", "Plain text", 0.9, "text/plain");
 }
 
-function detectShebangFallback(data: Uint8Array): MagicMatch | null {
+function detectShebangFallback(data: Buffer): MagicMatch | null {
 	if (hasPrefixAt(data, 0, Buffer.from("#!"))) {
 		return new MagicMatch("executable/script", "executable", "Script with shebang");
 	}
@@ -427,7 +411,7 @@ function checkTextLabelMismatch(
 }
 
 export function detectMagic(filePath: string): MagicMatch | null {
-	let bytes: Uint8Array;
+	let bytes: Buffer;
 	try {
 		bytes = readFileSync(filePath);
 	} catch {
@@ -441,7 +425,7 @@ export function detectMagic(filePath: string): MagicMatch | null {
 	return detectMagicFromBytes(bytes);
 }
 
-export function detectMagicFromBytes(data: Uint8Array): MagicMatch | null {
+export function detectMagicFromBytes(data: Buffer): MagicMatch | null {
 	if (data.length === 0) {
 		return null;
 	}

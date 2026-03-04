@@ -53,3 +53,9 @@ Added `test/helpers/archive-builders.ts` with minimal ZIP (store/deflate, symlin
 
 ## D-018: ContentExtractor uses synchronous in-process ZIP/TAR parsing
 Implemented archive extraction with a custom ZIP central-directory parser and TAR block parser in `content-extractor.ts` to preserve the existing synchronous analyzer API and avoid introducing additional async/decompression dependencies. This supports Stage 2B parity/test needs (ZIP store/deflate, TAR, TAR.GZ, traversal/symlink checks, nested extraction, Office entry scans). Alternatives considered: async `tar`/stream-based extraction or adding a ZIP library; both were rejected for now because they would require API shape changes or extra dependency surface during the core parity port.
+
+## D-019: Homoglyph detection uses `confusables.remove()` normalization + context filters
+The installed `confusables` package in this repo does not provide the `isConfusable`/`isDangerous` API assumed earlier in D-010. For Stage 2B, homoglyph detection is implemented by comparing each code-like non-ASCII line with `remove()`-normalized output, then applying policy-driven guards (`min_dangerous_lines`) plus math/docstring/string-literal context filters to reduce false positives. Alternative considered: introducing a new confusable-detection dependency, rejected to avoid dependency churn mid-phase.
+
+## D-020: Static analyzer now applies known-test credential suppression pre-dedupe
+Added static post-filtering for `hardcoded_secrets` findings whose snippets match `policy.credentials.known_test_values` before severity overrides and deduplication. This mirrors Python static analyzer behavior and prevents placeholder/test credentials from surfacing as real secret findings. Alternative considered: leave suppression to signature quality tuning only, rejected because Python already enforces explicit post-filtering.

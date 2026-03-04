@@ -20,13 +20,15 @@
 - [x] (Phase 2, Turn 5) Stage 2B implementation (Green): implemented `src/core/analyzers/bytecode.ts` source matching (`__pycache__`, same-dir, unique-stem fallback), `BYTECODE_NO_SOURCE` findings, and bytecode loader scaffolding
 - [x] (Phase 2, Turn 5) Stage 2B implementation (Green): implemented `src/core/extractors/content-extractor.ts` with ZIP/TAR extraction, traversal/symlink checks, zip bomb detection, nested archive recursion, Office macro/OLE checks, extracted metadata, and non-throwing cleanup
 - [x] (Phase 2, Turn 5) Verification: `bun run verify` passes (format, lint, typecheck, test)
+- [x] (Phase 2, Turn 6) Stage 2B implementation (Green): implemented remaining check packs `checkAllowedTools`, `checkConsistency`, `checkAssets`, `checkAnalyzability`, `checkExternalTools`, plus no-op parity wrappers for `checkArchives` and `checkBytecode`
+- [x] (Phase 2, Turn 6) Stage 2B integration: updated `StaticAnalyzer.analyze()` orchestration to include consistency + allowed-tools checks, external-tool checks (PDF/Office/homoglyph), and asset checks in Python parity order
+- [x] (Phase 2, Turn 6) Stage 2B integration: added static known-test credential post-filtering (`hardcoded_secrets` suppression via policy allowlist) before severity override + dedupe
+- [x] (Phase 2, Turn 6) Verification: `bun run verify` passes (format, lint, typecheck, test)
 
 ## In Progress
-- [ ] Stage 2B implementation (Green): implement remaining Stage 2B check packs (`assets`, `archives`, `bytecode`, `consistency`, `analyzability`, `external-tools`, `allowed-tools`) and wire them where required
+- [ ] Stage 2C skeleton: scaffold `PipelineAnalyzer`, `CommandSafety`, and `BashTaintTracker` with compile-green stubs
 
 ## Up Next
-- [ ] Stage 2B implementation: remaining check packs (`assets`, `archives`, `bytecode`, `consistency`, `analyzability`, `external-tools`, `allowed-tools`)
-- [ ] Stage 2B integration: confirm static analyzer orchestration includes all Stage 2B check packs with parity ordering/dedupe expectations from Python `static.py`
 - [ ] Stage 2C skeleton: PipelineAnalyzer, CommandSafety, BashTaintTracker
 - [ ] Stage 2C tests: port test_pipeline_analyzer.py, test_command_safety.py, test_bash_taint_tracker.py, test_compound_sequences.py
 - [ ] Stage 2C implementation: fill in pipeline analysis, command classification, bash taint tracking
@@ -55,9 +57,11 @@
 - `BytecodeAnalyzer._loadPycAst()` intentionally returns parse status only (no decompilation), so `BYTECODE_SOURCE_MISMATCH` remains non-emitting without optional decompiler tooling, matching current Python behavior where decompiler deps are optional.
 - Full `bun run verify` passes after implementation; only the two pre-existing lint warnings remain.
 - Commit/staging is still blocked in this sandbox (`git add -A` fails with `fatal: Unable to create '/Users/leemoore/code/agent-cli-tools/skill-scanner-ts/.git/index.lock': Operation not permitted`), so changes are left uncommitted for orchestrator pickup.
+- `confusables` npm package in this repo does not expose `isConfusable` / `isDangerous`; homoglyph detection is implemented via `remove()`-based normalization plus code-context/math-context filtering and policy `minDangerousLines`.
+- Static orchestration now includes `checkExternalTools` and `checkAssets`; this may surface additional findings in future parity fixtures (especially Office/PDF byte-pattern scans) and should be validated in Phase 5C tuple parity.
 
 ## Next Turn Goal
-Finish Stage 2B by implementing the remaining check packs and integrating them into static analysis flow with Python-parity ordering, then begin Stage 2C skeleton + Red test port for pipeline analysis.
+Complete Stage 2C skeleton (pipeline analyzer, command safety, bash taint tracker) and start Stage 2C Red test port (`test_pipeline_analyzer.py` + `test_command_safety.py`) with compile-clean failing tests.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

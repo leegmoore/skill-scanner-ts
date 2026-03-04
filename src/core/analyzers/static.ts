@@ -1,6 +1,10 @@
 import { extname } from "pathe";
 
+import { checkAllowedTools } from "../../checks/allowed-tools.js";
+import { checkAssets } from "../../checks/assets.js";
 import { checkBinaryFiles } from "../../checks/binary-files.js";
+import { checkConsistency } from "../../checks/consistency.js";
+import { checkExternalTools } from "../../checks/external-tools.js";
 import { checkFileInventory } from "../../checks/file-inventory.js";
 import { checkHiddenFiles } from "../../checks/hidden-files.js";
 import { checkManifest } from "../../checks/manifest.js";
@@ -71,10 +75,13 @@ export class StaticAnalyzer extends BaseAnalyzer {
 
 		findings.push(...checkManifest(skill.manifest, this.policy));
 		findings.push(...runSignatureMatching(skill, this.ruleLoader, this.policy));
+		findings.push(...checkConsistency(skill));
+		findings.push(...checkAllowedTools(skill, this.policy));
 		findings.push(...this._scanReferencedFiles(skill));
 		findings.push(...checkBinaryFiles(skill, this.policy));
 		findings.push(...checkHiddenFiles(skill, this.policy));
 		findings.push(...checkFileInventory(skill, this.policy));
+		findings.push(...checkExternalTools(skill, this.policy));
 		this.collectUnreferencedScripts(skill);
 
 		if (this.yaraScanner !== null) {
@@ -85,8 +92,10 @@ export class StaticAnalyzer extends BaseAnalyzer {
 				}),
 			);
 		}
+		findings.push(...checkAssets(skill, this.policy));
 
 		findings = findings.filter((finding) => this._isRuleEnabled(finding.ruleId));
+		findings = findings.filter((finding) => !this.isKnownTestCredential(finding));
 		findings = applySeverityOverrides(findings, this.policy);
 		findings = dedupeFindings(findings, this.policy);
 		return findings;
@@ -124,6 +133,21 @@ export class StaticAnalyzer extends BaseAnalyzer {
 
 	public _scan_referenced_files(skill: Skill): Finding[] {
 		return this._scanReferencedFiles(skill);
+	}
+
+	private isKnownTestCredential(finding: Finding): boolean {
+		if (finding.category !== "hardcoded_secrets") {
+			return false;
+		}
+
+		const snippet = finding.snippet ?? "";
+		for (const knownValue of this.policy.credentials.knownTestValues) {
+			if (snippet.includes(knownValue)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private resolveYaraMode(yaraMode: YaraModeConfig | string | null | undefined): YaraModeConfig {

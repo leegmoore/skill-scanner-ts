@@ -12,5 +12,5 @@ export const ARCHIVE_RULE_IDS = [
 ] as const;
 
 export function checkArchives(_skill: Skill, _policy: ScanPolicy): Finding[] {
-	throw new Error("Not implemented");
+	return [];
 }

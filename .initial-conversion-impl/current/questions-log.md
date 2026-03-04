@@ -7,4 +7,4 @@ Orchestrator clears resolved Q&A periodically to keep this file focused.
 <!-- No open questions -->
 
 ## Resolved
-<!-- Phase 4 fresh start — see completed/phase-3/questions-log.md for prior Q&A -->
+<!-- Phase 5 fresh start — see completed/phase-4/questions-log.md for prior Q&A -->

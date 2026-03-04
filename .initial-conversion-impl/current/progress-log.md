@@ -12,13 +12,14 @@
 - [x] (Turn 45) Stage 5C regression tests (Red→Green): ported high-value `test_e2e.py` CLI policy coverage + `test_robustness_features.py` loader/report/scanner coverage into `test/cli/policy-e2e.test.ts` and `test/core/robustness-features.test.ts`; validated full `bun run verify` remains green (746 tests passing).
 - [x] (Turn 46) Stage 5C issue-fix regressions (Red→Green): ported runtime slices from `test_issue_fixes.py` and CLI/config slices from `test_cli_tui_api_fixes.py` into existing TS suites (`test/core/analyzers/meta.test.ts`, `test/core/scanner.test.ts`, `test/types/models.test.ts`, `test/core/analyzers/llm/analyzer.test.ts`, `test/core/analyzer-factory.test.ts`, `test/cli/commands.test.ts`), then implemented warning parity behavior in `src/core/analyzers/meta.ts` and `src/core/scanner.ts`; full `bun run verify` passed (757 tests).
 - [x] (Turn 47) Stage 5C bug-fix runtime regressions (Red→Green): ported remaining high-value runtime slices from `test_bug_fixes.py` into TS suites (`test/core/loader.test.ts`, `test/policy/policy-knobs.test.ts`, `test/core/command-safety.test.ts`, `test/rules/yara-scanner.test.ts`, `test/types/models.test.ts`) and added focused helper coverage (`test/checks/helpers.test.ts`, `test/utils/file-utils.test.ts`); validated full `bun run verify` passed (776 tests).
+- [x] (Turn 48) Stage 5C baseline feasibility check: investigated real Python baseline generation paths and confirmed local blockers in this sandbox (`python3` missing required scanner deps, `pip` cannot reach package index, `uv run` panics when attempting env bootstrap); no SDK/CLI code changes required, parity baseline decision remains orchestrator-gated.
 
 ## In Progress
-- [ ] Stage 5C parity baseline decision: resolve Q-001 on synthetic vs real Python baselines (`yara_x` missing locally)
+- [ ] Stage 5C parity baseline decision: resolve Q-001 on synthetic vs real Python baselines (blocked by missing Python deps + offline install constraints in this sandbox)
 
 ## Up Next
-- [ ] Stage 5C parity: decide whether to keep synthetic Python baseline fixture or generate real Python baselines once `yara_x` environment is available (Q-001 still open)
-- [ ] Stage 5C closure: if real baselines are required, generate/load them and rerun parity harness; otherwise document synthetic-baseline acceptance and finalize
+- [ ] Stage 5C parity: get orchestrator decision on acceptable baseline source in constrained env (synthetic fixture vs pre-generated Python artifacts vs provisioned Python runtime)
+- [ ] Stage 5C closure: if real baselines are required, run baseline generation in a provisioned env and import results under `test/fixtures/parity/python-baselines/`; otherwise document synthetic-baseline acceptance and finalize
 
 ## Notes to Self
 - IMPORTANT: User wants clean SDK with thin CLI mapped to it (ccs-cloner pattern)
@@ -76,11 +77,17 @@
 - Turn 47 runtime status: no production code changes were required; newly ported regression tests passed against existing implementation.
 - Note: gray-matter malformed-frontmatter behavior differs from Python’s YAML parser message shape; strict-failure test asserts failure semantics without overfitting to exact wording.
 - Local environment note: `git add`/`git commit` currently fails in this sandbox with `.git/index.lock: Operation not permitted`, so commit step may need orchestrator-side handling.
+- Turn 48 confirmation: explicit `git add -A && git commit ...` still fails with `.git/index.lock: Operation not permitted`.
 - Parity fixture tree is now under `test/fixtures/skills/parity/` with safe + malicious samples (including eicar binary fixture); `_expected.json` files intentionally excluded from scanned fixture contents.
 - Attempting to run Python CLI for baseline generation currently fails locally due missing Python dependency `yara_x` (`ModuleNotFoundError`), so the new baseline harness currently uses a synthetic Python-style JSON fixture. Revisit real baseline generation once Python env is provisioned.
+- Turn 48 baseline-generation diagnostics:
+- `python3 -m skill_scanner.cli.cli --help` with temporary `yara_x` shim still fails early on missing deps (`frontmatter`, and others including `click`, `rich`, `pydantic`).
+- `python3 -m pip install --target /tmp/pydeps yara-x` fails due no network/index access (`Failed to establish a new connection` / no matching distribution reachable).
+- `UV_CACHE_DIR=/tmp/uv-cache uv run ...` creates `.venv` but panics in this sandbox (`system-configuration ... Attempted to create a NULL object`), so `uv` bootstrap is currently unusable here.
+- Quick TS scanner sanity check on copied parity fixtures currently reports findings for `safe/simple-formatter` (e.g., `ALLOWED_TOOLS_GREP_VIOLATION`, `FILE_MAGIC_MISMATCH`), so Python `_expected.json` files are likely not drop-in strict parity baselines without regeneration/normalization.
 
 ## Next Turn Goal
-- Close Stage 5C by resolving Q-001 (real Python baselines vs accepted synthetic baseline), then run parity/verify and declare final Phase 5 completion.
+- Resolve Q-001 with orchestrator guidance on baseline source under current sandbox constraints, then complete Stage 5C closure path (either import real baselines or explicitly accept synthetic fixture) and rerun `bun run verify`.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

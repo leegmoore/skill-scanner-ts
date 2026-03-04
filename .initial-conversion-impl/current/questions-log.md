@@ -4,8 +4,12 @@ Questions are written by the implementor. Answers are written by the orchestrato
 Orchestrator clears resolved Q&A periodically to keep this file focused.
 
 ## Open
-- Q-001: For Stage 5C baseline generation, should I install missing Python deps (currently `yara_x` is missing and blocks `python3 -m skill_scanner.cli.cli`) to produce real Python JSON baselines, or should we treat synthetic/manual baseline fixtures as acceptable in this environment?  
-  Context: `python3 -m skill_scanner.cli.cli --help` fails with `ModuleNotFoundError: No module named 'yara_x'`. I added parity utility + harness with synthetic baseline JSON so tests can proceed, but final parity ACs likely need real Python outputs.
+- Q-001: For Stage 5C baseline generation, should we require real Python-generated tuple baselines, or explicitly accept the current synthetic/manual baseline fixture in this sandboxed environment?  
+  Context: I attempted three paths and all are blocked locally:
+  1) `python3 -m skill_scanner.cli.cli --help` fails due missing deps (`ModuleNotFoundError` for `yara_x`; with a temporary shim it then fails on `frontmatter`/other packages like `click`, `rich`, `pydantic`).
+  2) `python3 -m pip install --target /tmp/pydeps yara-x` fails because package index/network is unreachable (`Failed to establish a new connection`).
+  3) `UV_CACHE_DIR=/tmp/uv-cache uv run ...` panics in this sandbox during env bootstrap (`system-configuration ... Attempted to create a NULL object`).
+  Given these constraints, I can’t generate real Python scanner JSON baselines inside this loop without external provisioning or pre-generated artifacts.
 
 ## Resolved
 <!-- Phase 5 fresh start — see completed/phase-4/questions-log.md for prior Q&A -->

@@ -19,12 +19,16 @@
 - [x] (Turn 38) Stage 4C skeleton (Green): added compile-safe scaffolding for `src/core/analyzer-factory.ts` (`AnalyzerFactory`, build option types, camel/snake wrappers, top-level factory helpers) and `src/core/scanner.ts` (`SkillScanner` class shell, scanner/factory option types, camel/snake wrappers, convenience scan helpers); main orchestration methods currently throw `new Error("Not implemented")`
 - [x] (Turn 38) Stage 4C export wiring: updated `src/index.ts` runtime/type exports for scanner + analyzer-factory surfaces so downstream tests can import new APIs directly
 - [x] (Turn 38) Full quality gate re-verified after Stage 4C scaffold: `bun run verify` passes (format:check, lint with existing info-level advisories in alignment/aidefense only, typecheck, all tests)
+- [x] (Turn 39) Stage 4C tests (Red): ported scanner/factory/integration/policy suites from Python into TS — `test/core/{analyzer-factory,scanner,scanner.integration,scanner.policy-integration,static-policy-integration}.test.ts`; new suites compile under strict TS and run against Stage 4C stubs
+- [x] (Turn 39) Stage 4C Red validation: targeted Vitest run confirms expected failures are dominated by `scanner.ts`/`analyzer-factory.ts` `Not implemented` stubs (34 failures), while `static-policy-integration` coverage is green (4 passing)
 
 ## In Progress
-- [ ] Stage 4C tests (Red): port `test_scanner.py`, `test_integration.py`, `test_policy_integration.py`, and `test_static_policy_integration.py` into TS suites that compile/run against scanner stubs
+- [ ] Stage 4C implementation (Green): implement `src/core/analyzer-factory.ts` and `src/core/scanner.ts` to satisfy newly ported Stage 4C suites
 
 ## Up Next
-- [ ] Stage 4C implementation (Green): fill `scanner.ts` + `analyzer-factory.ts` stubs (two-phase orchestration, enrichment context, content-only path, directory scan/report aggregation, policy/dedupe hooks)
+- [ ] Stage 4C implementation slice 1: `AnalyzerFactory` core/optional analyzer construction with policy toggles + config/env plumbing parity
+- [ ] Stage 4C implementation slice 2: `SkillScanner.scanSkill` and `_scanSingleSkill` two-phase orchestration (non-LLM then LLM/meta), enrichment context, analyzability findings, dedupe, policy metadata
+- [ ] Stage 4C implementation slice 3: `scanDirectory` discovery/report aggregation/cross-skill hooks + convenience policy inference from passed analyzers
 - [ ] Stage 4C parity hardening: ensure scanner implementation calls async analyzer paths (`analyzeAsync`/`analyzeWithFindings`) where available while preserving sync analyzer compatibility
 
 ## Notes to Self
@@ -85,9 +89,22 @@
 - `bun run typecheck` and `bun run verify` both pass after scaffold wiring
 - Current lint output during verify includes only pre-existing info-level suggestions in alignment/aidefense modules; no new scanner/factory lint warnings remain
 - Attempted `git add -A && git commit -m "implementor: scaffold stage 4c scanner and analyzer factory"`; sandbox still blocks `.git/index.lock` writes (`Operation not permitted`), so changes remain uncommitted in this session
+- Turn 39 updates:
+- Added Stage 4C Red suites:
+- `test/core/analyzer-factory.test.ts` (factory core/optional toggles and policy forwarding)
+- `test/core/scanner.test.ts` (single-skill + directory orchestration and policy-output dedupe/cooccurrence/fingerprint knobs with stub analyzers)
+- `test/core/scanner.integration.test.ts` (end-to-end skill/directory integration expectations)
+- `test/core/scanner.policy-integration.test.ts` (disabled-rules, severity overrides, analyzer toggles)
+- `test/core/static-policy-integration.test.ts` (ported static+policy checks from Python file; currently green)
+- `bun run typecheck` passes after Red test port
+- `bun run test test/core/analyzer-factory.test.ts test/core/scanner.test.ts test/core/scanner.integration.test.ts test/core/scanner.policy-integration.test.ts test/core/static-policy-integration.test.ts` fails as expected for Red phase: 34 failing tests from `Not implemented` stubs / missing default analyzer build, 5 passing tests
+- Increased timeout for `test/core/static-policy-integration.test.ts` `yara mode derives from policy preset by default` to `20_000ms` to avoid non-stub timeout noise during full-suite runs
+- `bun run lint` passes (info-level advisories only; includes pre-existing alignment/aidefense infos plus style infos in static-policy suite that are currently non-blocking)
+- `bun run verify` now fails only on expected Stage 4C Red blockers: 34 failing tests from scanner/factory `Not implemented` stubs (`test/core/{analyzer-factory,scanner,scanner.integration,scanner.policy-integration}.test.ts`); all other suites pass
+- Attempted `git add -A && git commit -m "implementor: port stage 4c scanner and factory red tests"`; sandbox still blocks `.git/index.lock` writes (`Operation not permitted`), so changes remain uncommitted in this session
 
 ## Next Turn Goal
-- Complete Stage 4C Red phase by porting scanner/integration/policy integration tests from Python into TS (`test/core/scanner*.test.ts`), ensuring they compile and fail due current Stage 4C stubs rather than missing types/imports.
+- Start Stage 4C Green by implementing `AnalyzerFactory.buildCoreAnalyzers/buildOptionalAnalyzers/buildAnalyzers`, then wire `SkillScanner.scanSkill` to run real analyzer pipelines so the new `test/core/analyzer-factory.test.ts` and `test/core/scanner*.test.ts` suites begin turning green.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

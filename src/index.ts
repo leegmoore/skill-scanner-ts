@@ -51,6 +51,13 @@ export {
 
 export { SkillLoader, loadSkill } from "./core/loader.js";
 export {
+	CommandRisk,
+	evaluateCommand,
+	evaluate_command,
+	parseCommand,
+	parse_command,
+} from "./core/command-safety.js";
+export {
 	SkillValidator,
 	StructuralValidator,
 	validateSkill,
@@ -60,7 +67,9 @@ export {
 	validationErrorCodeValues,
 } from "./core/validator.js";
 export { BaseAnalyzer } from "./core/analyzers/base.js";
+export { BashTaintType, analyzeBashScript, analyze_bash_script } from "./core/analyzers/bash-taint.js";
 export { BytecodeAnalyzer } from "./core/analyzers/bytecode.js";
+export { PipelineAnalyzer, TaintType } from "./core/analyzers/pipeline.js";
 export { StaticAnalyzer } from "./core/analyzers/static.js";
 export {
 	AnalyzabilityReport,
@@ -226,7 +235,20 @@ export type {
 	ScanPolicyOptions,
 } from "./policy/scan-policy.js";
 export type { YaraMode } from "./policy/yara-modes.js";
+export type {
+	CommandContext,
+	CommandVerdict,
+} from "./core/command-safety.js";
+export type {
+	BashTaintFlow,
+	TaintedVariable,
+} from "./core/analyzers/bash-taint.js";
 export type { BytecodeAnalyzerOptions } from "./core/analyzers/bytecode.js";
+export type {
+	CommandNode,
+	PipelineAnalyzerOptions,
+	PipelineChain,
+} from "./core/analyzers/pipeline.js";
 export type { StaticAnalyzerOptions } from "./core/analyzers/static.js";
 export type {
 	AnalyzabilityReportOptions,

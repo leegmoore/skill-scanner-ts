@@ -24,13 +24,15 @@
 - [x] (Phase 2, Turn 6) Stage 2B integration: updated `StaticAnalyzer.analyze()` orchestration to include consistency + allowed-tools checks, external-tool checks (PDF/Office/homoglyph), and asset checks in Python parity order
 - [x] (Phase 2, Turn 6) Stage 2B integration: added static known-test credential post-filtering (`hardcoded_secrets` suppression via policy allowlist) before severity override + dedupe
 - [x] (Phase 2, Turn 6) Verification: `bun run verify` passes (format, lint, typecheck, test)
+- [x] (Phase 2, Turn 7) Stage 2C skeleton (compile green): added `src/core/command-safety.ts`, `src/core/analyzers/bash-taint.ts`, and `src/core/analyzers/pipeline.ts` with parity-oriented APIs + Python-style alias methods and `Not implemented` stubs
+- [x] (Phase 2, Turn 7) Stage 2C skeleton wiring: exported new Stage 2C modules/types from `src/index.ts`
+- [x] (Phase 2, Turn 7) Stage 2C tests (Red, partial): ported `test_command_safety.py` to `test/core/command-safety.test.ts` (64 tests) and `test_pipeline_analyzer.py` to `test/core/analyzers/pipeline.test.ts` (16 tests)
 
 ## In Progress
-- [ ] Stage 2C skeleton: scaffold `PipelineAnalyzer`, `CommandSafety`, and `BashTaintTracker` with compile-green stubs
+- [ ] Stage 2C tests (Red): port remaining `test_bash_taint_tracker.py` and `test_compound_sequences.py`
 
 ## Up Next
-- [ ] Stage 2C skeleton: PipelineAnalyzer, CommandSafety, BashTaintTracker
-- [ ] Stage 2C tests: port test_pipeline_analyzer.py, test_command_safety.py, test_bash_taint_tracker.py, test_compound_sequences.py
+- [ ] Stage 2C tests: port `test_bash_taint_tracker.py` and `test_compound_sequences.py` to complete Red coverage
 - [ ] Stage 2C implementation: fill in pipeline analysis, command classification, bash taint tracking
 
 ## Notes to Self
@@ -59,9 +61,15 @@
 - Commit/staging is still blocked in this sandbox (`git add -A` fails with `fatal: Unable to create '/Users/leemoore/code/agent-cli-tools/skill-scanner-ts/.git/index.lock': Operation not permitted`), so changes are left uncommitted for orchestrator pickup.
 - `confusables` npm package in this repo does not expose `isConfusable` / `isDangerous`; homoglyph detection is implemented via `remove()`-based normalization plus code-context/math-context filtering and policy `minDangerousLines`.
 - Static orchestration now includes `checkExternalTools` and `checkAssets`; this may surface additional findings in future parity fixtures (especially Office/PDF byte-pattern scans) and should be validated in Phase 5C tuple parity.
+- Stage 2C skeleton is compile-green (`bun run typecheck` passes) and exports are wired through `src/index.ts`.
+- Added Stage 2C Red suite `test/core/command-safety.test.ts` (64 tests, direct port of Python command parsing/evaluation coverage).
+- Added Stage 2C Red suite `test/core/analyzers/pipeline.test.ts` (16 tests, policy and detection coverage from Python pipeline analyzer tests).
+- `bun run verify` currently fails in `bun run test` as expected for Red phase: 78 failures total, all from Stage 2C stubs (`parseCommand`, `evaluateCommand`, `PipelineAnalyzer.analyze`, `_sensitiveFilePatterns`).
+- `format:check`, `lint`, and `typecheck` pass before tests; only the 2 pre-existing Biome warnings remain (`noStaticOnlyClass`).
+- Commit/staging remains blocked in this sandbox (`fatal: Unable to create '/Users/leemoore/code/agent-cli-tools/skill-scanner-ts/.git/index.lock': Operation not permitted`).
 
 ## Next Turn Goal
-Complete Stage 2C skeleton (pipeline analyzer, command safety, bash taint tracker) and start Stage 2C Red test port (`test_pipeline_analyzer.py` + `test_command_safety.py`) with compile-clean failing tests.
+Finish Stage 2C Red by porting `test_bash_taint_tracker.py` and `test_compound_sequences.py`, then begin Stage 2C Green implementation starting with `src/core/command-safety.ts`.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

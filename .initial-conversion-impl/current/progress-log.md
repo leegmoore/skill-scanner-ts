@@ -27,6 +27,7 @@
 - [x] (Phase 3, Turn 26) Verification: full `bun run verify` green after Stage 3C (35 files, 526 tests)
 - [x] (Phase 3, Turn 27) Verification checkpoint: `bun run verify` remains green (35 files, 526 tests; YARA suite ~60s)
 - [x] (Phase 3, Turn 28) Verification checkpoint: `bun run verify` remains green (35 files, 526 tests; YARA suite ~60s)
+- [x] (Phase 3, Turn 29) Verification checkpoint: `bun run verify` remains green (35 files, 526 tests; YARA suite ~61s)
 
 ## In Progress
 - [ ] Phase 3 complete; awaiting orchestrator direction (guardrail: do not start Phase 4)
@@ -54,6 +55,8 @@
 - Turn 27 commit attempt also failed in sandbox with `Unable to create .git/index.lock: Operation not permitted`; working tree changes remain uncommitted.
 - Turn 28 verify run is still green with the same three non-blocking Biome informational diagnostics in `src/core/analyzers/behavioral.ts`.
 - Turn 28 commit attempt failed with the same sandbox restriction: `Unable to create .git/index.lock: Operation not permitted`; changes remain uncommitted.
+- Turn 29 verify run is green (35 files, 526 tests, ~61s) and still reports the same three non-blocking Biome informational diagnostics (`noUselessContinue`) in `src/core/analyzers/behavioral.ts`.
+- Turn 29 commit attempt failed with the same sandbox restriction: `Unable to create .git/index.lock: Operation not permitted`; changes remain uncommitted.
 
 ## Next Turn Goal
 - Do not begin Phase 4; wait for orchestrator confirmation or targeted parity-hardening follow-up within Phase 3 scope.

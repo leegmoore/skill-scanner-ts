@@ -31,6 +31,19 @@ export { checkBinaryFiles } from "./checks/binary-files.js";
 export { checkFileInventory } from "./checks/file-inventory.js";
 export { checkHiddenFiles } from "./checks/hidden-files.js";
 export { checkManifest } from "./checks/manifest.js";
+export {
+	GENERIC_PATTERNS as TRIGGER_GENERIC_PATTERNS,
+	GENERIC_WORDS as TRIGGER_GENERIC_WORDS,
+	SPECIFIC_INDICATORS as TRIGGER_SPECIFIC_INDICATORS,
+	checkDescriptionSpecificity,
+	checkGenericPatterns,
+	checkKeywordBaiting,
+	check_description_specificity,
+	check_generic_patterns,
+	check_keyword_baiting,
+	getSpecificityScore as getTriggerSpecificityScore,
+	get_specificity_score as get_trigger_specificity_score,
+} from "./checks/trigger.js";
 export { checkAllowedTools, checkAllowedToolsViolations } from "./checks/allowed-tools.js";
 export { checkAnalyzability } from "./checks/analyzability.js";
 export { ARCHIVE_RULE_IDS, checkArchives } from "./checks/archives.js";
@@ -119,8 +132,10 @@ export {
 export { BaseAnalyzer } from "./core/analyzers/base.js";
 export { BashTaintType, analyzeBashScript, analyze_bash_script } from "./core/analyzers/bash-taint.js";
 export { BytecodeAnalyzer } from "./core/analyzers/bytecode.js";
+export { BehavioralAnalyzer } from "./core/analyzers/behavioral.js";
 export { PipelineAnalyzer, TaintType } from "./core/analyzers/pipeline.js";
 export { StaticAnalyzer } from "./core/analyzers/static.js";
+export { TriggerAnalyzer } from "./core/analyzers/trigger.js";
 export {
 	AnalyzabilityReport,
 	computeAnalyzability,
@@ -294,12 +309,14 @@ export type {
 	TaintedVariable,
 } from "./core/analyzers/bash-taint.js";
 export type { BytecodeAnalyzerOptions } from "./core/analyzers/bytecode.js";
+export type { BehavioralAnalyzerOptions } from "./core/analyzers/behavioral.js";
 export type {
 	CommandNode,
 	PipelineAnalyzerOptions,
 	PipelineChain,
 } from "./core/analyzers/pipeline.js";
 export type { StaticAnalyzerOptions } from "./core/analyzers/static.js";
+export type { TriggerAnalyzerOptions } from "./core/analyzers/trigger.js";
 export type {
 	AnalyzabilityReportOptions,
 	FileAnalyzabilityOptions,

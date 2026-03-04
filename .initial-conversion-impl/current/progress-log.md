@@ -21,14 +21,17 @@
 - [x] (Phase 3, Turn 25) Stage 3B implementation (Green): implemented forward source/flow tracking in `src/analysis/dataflow/forward-analysis.ts` (script-source detection, transfer/eval/merge, flow collection)
 - [x] (Phase 3, Turn 25) Stage 3B implementation (Green): implemented interprocedural/correlation modules in `src/analysis/interprocedural/call-graph.ts` and `src/analysis/interprocedural/cross-file.ts`
 - [x] (Phase 3, Turn 25) Stage 3B verification: targeted Stage 3B suites now pass (15/15) and full `bun run verify` is green (32 files, 499 tests)
+- [x] (Phase 3, Turn 26) Stage 3C skeleton (compile green): added `src/core/analyzers/behavioral.ts`, `src/core/analyzers/trigger.ts`, and `src/checks/trigger.ts` with parity-oriented signatures/stubs and wired exports in `src/index.ts`
+- [x] (Phase 3, Turn 26) Stage 3C tests (Red): ported behavioral and trigger suites into `test/core/analyzers/behavioral.test.ts`, `test/core/analyzers/trigger.test.ts`, and `test/checks/trigger.test.ts`; verified Red failures map to Stage 3C `Not implemented` stubs
+- [x] (Phase 3, Turn 26) Stage 3C implementation (Green): implemented trigger check functions + `TriggerAnalyzer` orchestration and implemented `BehavioralAnalyzer` static analysis flow (python-script context heuristics, bash taint flow findings, markdown code-block scanning, cross-file correlation findings, analyzer metadata parity)
+- [x] (Phase 3, Turn 26) Verification: full `bun run verify` green after Stage 3C (35 files, 526 tests)
 
 ## In Progress
-- [ ] Stage 3C skeleton: scaffold behavioral analyzer, trigger analyzer, and trigger check function signatures/stubs (compile green)
+- [ ] Phase 3 complete; awaiting orchestrator direction (guardrail: do not start Phase 4)
 
 ## Up Next
-- [ ] Stage 3C skeleton: behavioral analyzer, trigger analyzer, trigger check functions
-- [ ] Stage 3C tests (Red): port from `behavioral/test_behavioral_analyzer.py` (full), trigger tests
-- [ ] Stage 3C implementation (Green): behavioral analyzer orchestration + trigger analyzer
+- [ ] Hold for orchestrator review and Phase 3 closeout instructions
+- [ ] If requested, harden behavioral analyzer parity with deeper tree-sitter/dataflow coupling while preserving current green baseline
 
 ## Notes to Self
 - YARA test suite is slow (~60s) — each test recompiles all 14 rules.
@@ -41,9 +44,13 @@
 - `bun run verify` is green at end of Turn 25 (includes slow YARA suite ~60s).
 - Git commit from this session failed in sandbox with `Unable to create .git/index.lock: Operation not permitted`; working tree changes remain unstaged/uncommitted.
 - Keep Phase 1 + Phase 2 tests green throughout Phase 3.
+- Stage 3C behavioral implementation remains synchronous to fit `BaseAnalyzer.analyze(skill): Finding[]`; python-script context extraction in `BehavioralAnalyzer` currently uses internal regex/line heuristics plus existing bash-taint + cross-file modules (does not await async `ContextExtractor.extractContext()`).
+- Trigger logic now has shared pack-style functions in `src/checks/trigger.ts` and `TriggerAnalyzer` delegates to them.
+- `bun run verify` is green at end of Turn 26 (format/lint/typecheck/test, 526 tests total; YARA suite still ~60s).
+- Turn 26 commit attempt also failed in sandbox with `Unable to create .git/index.lock: Operation not permitted`; changes remain unstaged/uncommitted in git metadata.
 
 ## Next Turn Goal
-- Complete Stage 3C skeleton (behavioral + trigger analyzers/checks) with compile-green exports, then begin Stage 3C Red test port.
+- Do not begin Phase 4; wait for orchestrator confirmation or targeted parity-hardening follow-up within Phase 3 scope.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

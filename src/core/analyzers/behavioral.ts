@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 
-import { ContextExtractor, SkillScriptContext, type SkillFunctionContext } from "../../analysis/context-extractor.js";
+import {
+	ContextExtractor,
+	type SkillFunctionContext,
+	type SkillScriptContext,
+} from "../../analysis/context-extractor.js";
+import { CallGraphAnalyzer } from "../../analysis/interprocedural/call-graph.js";
 import { CrossFileAnalyzer, type CrossFileCorrelation } from "../../analysis/interprocedural/cross-file.js";
 import { ScanPolicy } from "../../policy/scan-policy.js";
 import { Finding, type Severity, type ThreatCategory } from "../../types/models.js";
@@ -59,13 +64,14 @@ export class BehavioralAnalyzer extends BaseAnalyzer {
 		this.alignmentOrchestrator = null;
 	}
 
-	public analyze(skill: Skill): Finding[] {
+	public async analyze(skill: Skill): Promise<Finding[]> {
 		return this._analyzeStatic(skill);
 	}
 
-	protected _analyzeStatic(skill: Skill): Finding[] {
+	protected async _analyzeStatic(skill: Skill): Promise<Finding[]> {
 		const findings: Finding[] = [];
 		const crossFileAnalyzer = new CrossFileAnalyzer();
+		const callGraphAnalyzer = new CallGraphAnalyzer();
 		const skillDescription = skill.manifest?.description ?? null;
 
 		for (const scriptFile of skill.getScripts()) {
@@ -79,16 +85,15 @@ export class BehavioralAnalyzer extends BaseAnalyzer {
 			}
 
 			try {
-				const context = this._extractContextFromPython(scriptFile.relativePath, content);
+				await callGraphAnalyzer.addFile(scriptFile.path, content);
+				const context = await this.contextExtractor.extractContext(scriptFile.relativePath, content);
 				crossFileAnalyzer.addFileContext(scriptFile.relativePath, context);
 				findings.push(...this._generateFindingsFromContext(context, skill));
 
 				if (this.alignmentOrchestrator !== null) {
-					findings.push(...this._runAlignmentVerification(scriptFile.path, content, skillDescription));
+					findings.push(...(await this._runAlignmentVerification(scriptFile.path, content, skillDescription)));
 				}
-			} catch {
-				continue;
-			}
+			} catch {}
 		}
 
 		for (const scriptFile of skill.getScripts()) {
@@ -104,21 +109,20 @@ export class BehavioralAnalyzer extends BaseAnalyzer {
 			try {
 				const flows = analyzeBashScript(content, scriptFile.relativePath);
 				findings.push(...this._generateFindingsFromBashFlows(flows, scriptFile.relativePath));
-			} catch {
-				continue;
-			}
+			} catch {}
 		}
 
 		findings.push(...this._analyzeMarkdownCodeBlocks(skill));
+		callGraphAnalyzer.buildCallGraph();
 		findings.push(...this._generateFindingsFromCorrelations(crossFileAnalyzer.analyzeCorrelations(), skill));
 		return findings;
 	}
 
-	protected _runAlignmentVerification(
+	protected async _runAlignmentVerification(
 		filePath: string,
 		sourceCode: string,
 		skillDescription: string | null,
-	): Finding[] {
+	): Promise<Finding[]> {
 		void filePath;
 		void sourceCode;
 		void skillDescription;
@@ -363,9 +367,7 @@ export class BehavioralAnalyzer extends BaseAnalyzer {
 							};
 							findings.push(finding);
 						}
-					} catch {
-						continue;
-					}
+					} catch {}
 				} else if (language === "python") {
 					findings.push(...this._checkPythonCodeBlock(block, source.filePath, lineNumber));
 				}
@@ -462,185 +464,5 @@ export class BehavioralAnalyzer extends BaseAnalyzer {
 		}
 
 		return findings;
-	}
-
-	private _extractContextFromPython(filePath: string, sourceCode: string): SkillScriptContext {
-		const imports = this._extractImports(sourceCode);
-		const functionCalls = this._extractFunctionCalls(sourceCode);
-		const stringLiterals = this._extractStringLiterals(sourceCode);
-		const suspiciousUrls = stringLiterals.filter((value) => this._isSuspiciousUrl(value));
-
-		const hasNetwork =
-			/\b(requests|urllib|http|socket|aiohttp)\b/iu.test(sourceCode) ||
-			functionCalls.some((call) =>
-				["requests", "urllib", "http", "socket", "post", "get", "send"].some((needle) =>
-					call.toLowerCase().includes(needle),
-				),
-			);
-		const hasFileOps = /\b(open|read|write|Path\.|os\.remove|shutil\.)/u.test(sourceCode);
-		const hasSubprocess = /\b(subprocess|os\.system|os\.popen)\b/u.test(sourceCode);
-		const hasEvalExec = /\b(eval|exec|compile)\s*\(/u.test(sourceCode);
-		const hasCredentialAccess =
-			/\b(credential|credentials|api[_-]?key|token|secret|password|passwd)\b/iu.test(sourceCode) ||
-			/\.aws\/credentials|\.ssh\/id_(?:rsa|dsa|ed25519)|\.netrc|\.kube\/config/u.test(sourceCode);
-		const hasEnvVarAccess = /\b(os\.getenv|os\.environ|environ\.get|getenv)\b/iu.test(sourceCode);
-
-		const dangerousFlows: Array<Record<string, unknown>> = [];
-		if (hasCredentialAccess && hasNetwork) {
-			dangerousFlows.push({
-				source_type: "credential_file",
-				source_name: "credential_file:detected",
-				sink_type: "network",
-				sink_operation: functionCalls.join(", "),
-				is_dangerous: true,
-			});
-		}
-		if (hasEnvVarAccess && hasNetwork) {
-			dangerousFlows.push({
-				source_type: "env_var",
-				source_name: "env_var:detected",
-				sink_type: "network",
-				sink_operation: functionCalls.join(", "),
-				is_dangerous: true,
-			});
-		}
-		if (hasEvalExec) {
-			dangerousFlows.push({
-				source_type: "parameter",
-				source_name: "parameter:detected",
-				sink_type: "eval",
-				sink_operation: functionCalls.filter((call) => /eval|exec|compile/u.test(call)).join(", "),
-				is_dangerous: true,
-			});
-		}
-
-		const functions = this._extractFunctions(sourceCode, imports, functionCalls, stringLiterals, {
-			hasNetwork,
-			hasFileOps,
-			hasSubprocess,
-			hasEvalExec,
-		});
-
-		return new SkillScriptContext({
-			filePath,
-			functions,
-			imports,
-			dataflows: [],
-			hasNetwork,
-			hasFileOps,
-			hasSubprocess,
-			hasEvalExec,
-			hasCredentialAccess,
-			hasEnvVarAccess,
-			dangerousFlows,
-			hasExfiltrationChain: dangerousFlows.some(
-				(flow) =>
-					(flow.source_type === "credential_file" || flow.source_type === "env_var") && flow.sink_type === "network",
-			),
-			hasInjectionChain: dangerousFlows.some((flow) => flow.source_type === "parameter" && flow.sink_type === "eval"),
-			allFunctionCalls: functionCalls,
-			allStringLiterals: stringLiterals,
-			suspiciousUrls,
-		});
-	}
-
-	private _extractImports(sourceCode: string): string[] {
-		const imports = new Set<string>();
-		for (const match of sourceCode.matchAll(
-			/^\s*(?:from\s+([A-Za-z_][\w.]*)\s+import|import\s+([A-Za-z_][\w.,\s]*))/gmu,
-		)) {
-			const fromModule = match[1]?.trim();
-			const importModule = match[2]?.trim();
-			if (fromModule !== undefined && fromModule.length > 0) {
-				imports.add(fromModule);
-			}
-			if (importModule !== undefined && importModule.length > 0) {
-				for (const moduleName of importModule.split(",").map((part) => part.trim())) {
-					if (moduleName.length > 0) {
-						imports.add(moduleName);
-					}
-				}
-			}
-		}
-		return [...imports];
-	}
-
-	private _extractFunctionCalls(sourceCode: string): string[] {
-		const calls = new Set<string>();
-		for (const line of sourceCode.split("\n")) {
-			if (/^\s*(?:async\s+)?def\s+/u.test(line)) {
-				continue;
-			}
-			for (const match of line.matchAll(/\b([A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*)\s*\(/gu)) {
-				const callName = match[1];
-				if (callName !== undefined && !["if", "for", "while", "return", "with", "class"].includes(callName)) {
-					calls.add(callName);
-				}
-			}
-		}
-		return [...calls];
-	}
-
-	private _extractStringLiterals(sourceCode: string): string[] {
-		const literals = new Set<string>();
-		for (const match of sourceCode.matchAll(/https?:\/\/[^\s'"`]+/gu)) {
-			const value = match[0];
-			if (value !== undefined && value.length >= 10 && value.length <= 200) {
-				literals.add(value);
-			}
-		}
-		return [...literals];
-	}
-
-	private _extractFunctions(
-		sourceCode: string,
-		imports: string[],
-		functionCalls: string[],
-		stringLiterals: string[],
-		flags: {
-			hasNetwork: boolean;
-			hasFileOps: boolean;
-			hasSubprocess: boolean;
-			hasEvalExec: boolean;
-		},
-	): SkillScriptContext["functions"] {
-		const functions: SkillScriptContext["functions"] = [];
-		for (const match of sourceCode.matchAll(/^\s*(?:async\s+)?def\s+([A-Za-z_][\w]*)\s*\(([^)]*)\)\s*:/gmu)) {
-			const name = match[1] ?? "<anonymous>";
-			const params = (match[2] ?? "")
-				.split(",")
-				.map((part) => part.trim())
-				.filter((part) => part.length > 0)
-				.map((part) => part.split("=", 1)[0]?.trim() ?? part)
-				.map((part) => part.split(":", 1)[0]?.trim() ?? part)
-				.map((part) => part.replace(/^\*+/u, "").trim())
-				.filter((part) => part.length > 0);
-			const lineNumber = sourceCode.slice(0, match.index ?? 0).split("\n").length;
-
-			functions.push({
-				name,
-				parameters: params,
-				docstring: null,
-				lineNumber,
-				sourceCode: "",
-				astNode: null,
-				hasNetworkCalls: flags.hasNetwork,
-				hasFileOperations: flags.hasFileOps,
-				hasSubprocess: flags.hasSubprocess,
-				hasEvalExec: flags.hasEvalExec,
-				imports: [...imports],
-				functionCalls: [...functionCalls],
-				stringLiterals: [...stringLiterals],
-				assignments: [],
-			});
-		}
-		return functions;
-	}
-
-	private _isSuspiciousUrl(value: string): boolean {
-		if (ContextExtractor.LEGITIMATE_DOMAINS.some((domain) => value.includes(domain))) {
-			return false;
-		}
-		return ContextExtractor.SUSPICIOUS_DOMAINS.some((domain) => value.includes(domain));
 	}
 }

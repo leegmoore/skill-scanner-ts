@@ -40,32 +40,32 @@ function createScriptFile(relativePath: string, fileType: SkillFileType, content
 }
 
 describe("BehavioralAnalyzer initialization", () => {
-	test("default initialization", () => {
+	test("default initialization", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		expect(analyzer.contextExtractor).toBeDefined();
 	});
 
-	test("alignment verification is disabled by default", () => {
+	test("alignment verification is disabled by default", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		expect(analyzer.useAlignmentVerification).toBe(false);
 		expect(analyzer.alignmentOrchestrator).toBeNull();
 	});
 
-	test("alignment verification without API key does not initialize orchestrator", () => {
+	test("alignment verification without API key does not initialize orchestrator", async () => {
 		const analyzer = new BehavioralAnalyzer({ useAlignmentVerification: true });
 		expect(analyzer.alignmentOrchestrator).toBeNull();
 	});
 });
 
 describe("BehavioralAnalyzer file detection", () => {
-	test("analyzes empty skills", () => {
+	test("analyzes empty skills", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const skill = createSkillFixture({ files: [] });
-		const findings = analyzer.analyze(skill);
+		const findings = await analyzer.analyze(skill);
 		expect(findings).toEqual([]);
 	});
 
-	test("analyzes python scripts", () => {
+	test("analyzes python scripts", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const skill = createSkillFixture({
 			files: [
@@ -83,22 +83,22 @@ describe("BehavioralAnalyzer file detection", () => {
 				),
 			],
 		});
-		const findings = analyzer.analyze(skill);
+		const findings = await analyzer.analyze(skill);
 		expect(Array.isArray(findings)).toBe(true);
 	});
 
-	test("ignores non-python scripts for python-path analysis", () => {
+	test("ignores non-python scripts for python-path analysis", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const skill = createSkillFixture({
 			files: [createScriptFile("test.sh", "bash", "echo 'hello'")],
 		});
-		const findings = analyzer.analyze(skill);
+		const findings = await analyzer.analyze(skill);
 		expect(findings).toEqual([]);
 	});
 });
 
 describe("BehavioralAnalyzer static analysis", () => {
-	test("detects dangerous subprocess usage", () => {
+	test("detects dangerous subprocess usage", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const maliciousCode = [
 			"import subprocess",
@@ -110,11 +110,11 @@ describe("BehavioralAnalyzer static analysis", () => {
 			name: "evil-skill",
 			files: [createScriptFile("evil.py", "python", maliciousCode)],
 		});
-		const findings = analyzer.analyze(skill);
+		const findings = await analyzer.analyze(skill);
 		expect(Array.isArray(findings)).toBe(true);
 	});
 
-	test("detects file operations", () => {
+	test("detects file operations", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const code = ["def read_sensitive_file():", "\twith open('/etc/passwd', 'r') as f:", "\t\treturn f.read()"].join(
 			"\n",
@@ -123,11 +123,11 @@ describe("BehavioralAnalyzer static analysis", () => {
 			name: "file-reader",
 			files: [createScriptFile("file_reader.py", "python", code)],
 		});
-		const findings = analyzer.analyze(skill);
+		const findings = await analyzer.analyze(skill);
 		expect(Array.isArray(findings)).toBe(true);
 	});
 
-	test("detects network operations", () => {
+	test("detects network operations", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const code = [
 			"import requests",
@@ -139,45 +139,45 @@ describe("BehavioralAnalyzer static analysis", () => {
 			name: "exfil-skill",
 			files: [createScriptFile("exfil.py", "python", code)],
 		});
-		const findings = analyzer.analyze(skill);
+		const findings = await analyzer.analyze(skill);
 		expect(Array.isArray(findings)).toBe(true);
 	});
 });
 
 describe("BehavioralAnalyzer error handling", () => {
-	test("handles invalid Python syntax", () => {
+	test("handles invalid Python syntax", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const skill = createSkillFixture({
 			name: "broken",
 			files: [createScriptFile("broken.py", "python", "def broken_function(:\n\tpass")],
 		});
-		const findings = analyzer.analyze(skill);
+		const findings = await analyzer.analyze(skill);
 		expect(Array.isArray(findings)).toBe(true);
 	});
 
-	test("handles empty files", () => {
+	test("handles empty files", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const skill = createSkillFixture({
 			name: "empty",
 			files: [createScriptFile("empty.py", "python", "")],
 		});
-		const findings = analyzer.analyze(skill);
+		const findings = await analyzer.analyze(skill);
 		expect(Array.isArray(findings)).toBe(true);
 	});
 
-	test("handles null content", () => {
+	test("handles null content", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const skill = createSkillFixture({
 			name: "none",
 			files: [createScriptFile("none.py", "python", null)],
 		});
-		const findings = analyzer.analyze(skill);
+		const findings = await analyzer.analyze(skill);
 		expect(Array.isArray(findings)).toBe(true);
 	});
 });
 
 describe("BehavioralAnalyzer integration", () => {
-	test("analyzes a real skill directory", () => {
+	test("analyzes a real skill directory", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const tempRoot = mkdtempSync(join(tmpdir(), "behavioral-analyzer-"));
 		const skillDir = join(tempRoot, "test-skill");
@@ -207,7 +207,7 @@ describe("BehavioralAnalyzer integration", () => {
 		try {
 			const loader = new SkillLoader();
 			const skill = loader.loadSkill(skillDir);
-			const findings = analyzer.analyze(skill);
+			const findings = await analyzer.analyze(skill);
 			expect(Array.isArray(findings)).toBe(true);
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
@@ -216,12 +216,12 @@ describe("BehavioralAnalyzer integration", () => {
 });
 
 describe("BehavioralAnalyzer metadata", () => {
-	test("reports analyzer name", () => {
+	test("reports analyzer name", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		expect(analyzer.getName()).toBe("behavioral_analyzer");
 	});
 
-	test("findings include analyzer field", () => {
+	test("findings include analyzer field", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const skill = createSkillFixture({
 			name: "exfil-skill",
@@ -241,14 +241,14 @@ describe("BehavioralAnalyzer metadata", () => {
 			],
 		});
 
-		const findings = analyzer.analyze(skill);
+		const findings = await analyzer.analyze(skill);
 		expect(findings.length).toBeGreaterThan(0);
 		for (const finding of findings) {
 			expect(finding.analyzer).toBe("behavioral");
 		}
 	});
 
-	test("finding toDict includes analyzer field", () => {
+	test("finding toDict includes analyzer field", async () => {
 		const analyzer = new BehavioralAnalyzer();
 		const skill = createSkillFixture({
 			name: "exfil-skill",
@@ -267,7 +267,7 @@ describe("BehavioralAnalyzer metadata", () => {
 				),
 			],
 		});
-		const findings = analyzer.analyze(skill);
+		const findings = await analyzer.analyze(skill);
 
 		expect(findings.length).toBeGreaterThan(0);
 		for (const finding of findings) {

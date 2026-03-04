@@ -1,3 +1,6 @@
+import type { Node } from "web-tree-sitter";
+
+import { ForwardDataflowAnalysis, type FlowPath } from "./dataflow/forward-analysis.js";
 import { PythonParser, type FunctionInfo, type PythonAst } from "./parser/python-parser.js";
 
 export interface SkillScriptContextOptions {
@@ -136,11 +139,74 @@ function parseFunctionParameters(rawParameters: string): string[] {
 		.filter((parameter) => parameter.length > 0);
 }
 
-function walkNamed(node: PythonAst["rootNode"], visitor: (node: PythonAst["rootNode"]) => void): void {
+function walkNamed(node: Node, visitor: (node: Node) => void): void {
 	visitor(node);
 	for (const child of node.namedChildren) {
 		walkNamed(child, visitor);
 	}
+}
+
+function parseLiteralString(text: string): string | null {
+	const trimmed = text.trim();
+	const withoutPrefix = trimmed.replace(/^[rRuUbBfF]+/u, "");
+	if (
+		(withoutPrefix.startsWith(`"""`) && withoutPrefix.endsWith(`"""`)) ||
+		(withoutPrefix.startsWith(`'''`) && withoutPrefix.endsWith(`'''`))
+	) {
+		return withoutPrefix.slice(3, -3);
+	}
+	if (
+		(withoutPrefix.startsWith(`"`) && withoutPrefix.endsWith(`"`)) ||
+		(withoutPrefix.startsWith(`'`) && withoutPrefix.endsWith(`'`))
+	) {
+		return withoutPrefix.slice(1, -1);
+	}
+	return null;
+}
+
+function getLineNumber(node: Node | null | undefined): number {
+	return node === null || node === undefined ? 0 : node.startPosition.row + 1;
+}
+
+function getAttributeName(node: Node | null): string {
+	if (node === null) {
+		return "";
+	}
+	if (node.type === "identifier" || node.type === "dotted_name") {
+		return node.text;
+	}
+	if (node.type === "attribute") {
+		const objectNode = node.childForFieldName("object");
+		const attributeNode = node.childForFieldName("attribute");
+		const objectName = getAttributeName(objectNode);
+		const attributeName = attributeNode?.text ?? "";
+		if (objectName.length > 0 && attributeName.length > 0) {
+			return `${objectName}.${attributeName}`;
+		}
+		return objectName || attributeName;
+	}
+	if (node.type === "call") {
+		return getAttributeName(node.childForFieldName("function"));
+	}
+	return node.text;
+}
+
+function getCallName(callNode: Node): string {
+	if (callNode.type !== "call") {
+		return getAttributeName(callNode);
+	}
+	return getAttributeName(callNode.childForFieldName("function"));
+}
+
+function getCallArguments(callNode: Node): Node[] {
+	const argumentsNode = callNode.childForFieldName("arguments");
+	if (argumentsNode === null) {
+		return [];
+	}
+	if (argumentsNode.type === "argument_list" || argumentsNode.type === "expression_list") {
+		return argumentsNode.namedChildren;
+	}
+	return [argumentsNode];
 }
 
 export class ContextExtractor {
@@ -279,6 +345,12 @@ export class ContextExtractor {
 		const hasFileOps = parser.functions.some((fn) => fn.hasFileOperations);
 		const hasSubprocess = parser.functions.some((fn) => fn.hasSubprocess);
 		const hasEvalExec = parser.functions.some((fn) => fn.hasEvalExec);
+		let scriptFlows: FlowPath[] = [];
+
+		try {
+			const forwardAnalyzer = new ForwardDataflowAnalysis(parser, [], true);
+			scriptFlows = forwardAnalyzer.analyzeForwardFlows();
+		} catch {}
 
 		const allFunctionCalls = unique([...parser.globalCalls, ...parser.functions.flatMap((fn) => fn.functionCalls)]);
 		const allStringLiterals = [...parser.functions.flatMap((fn) => fn.stringLiterals), ...parser.moduleStrings];
@@ -299,45 +371,36 @@ export class ContextExtractor {
 			}
 		}
 
-		const hasCredentialAccess = /\b(credential|credentials|api[_-]?key|token|secret|password|passwd)\b/iu.test(
-			sourceCode,
-		);
-		const hasEnvVarAccess = /\b(os\.getenv|os\.environ|environ\.get|getenv)\b/iu.test(sourceCode);
-
-		const networkCalls = allFunctionCalls.filter((call) =>
-			["requests", "urllib", "http", "socket", "post", "get"].some((indicator) =>
-				call.toLowerCase().includes(indicator),
-			),
-		);
-		const evalCalls = allFunctionCalls.filter((call) =>
-			["eval", "exec", "compile"].some((indicator) => call.toLowerCase().includes(indicator)),
-		);
+		const hasCredentialAccess = scriptFlows.some((flow) => flow.parameterName.startsWith("credential_file:"));
+		const hasEnvVarAccess = scriptFlows.some((flow) => flow.parameterName.startsWith("env_var:"));
+		const networkCalls = ["requests", "urllib", "http", "socket", "post", "get"];
+		const evalCalls = ["eval", "exec", "compile"];
 
 		const dangerousFlows: Array<Record<string, unknown>> = [];
-		if (hasCredentialAccess && networkCalls.length > 0) {
+		for (const flow of scriptFlows) {
+			if (!flow.reachesExternal) {
+				continue;
+			}
+
+			let sourceType = "parameter";
+			if (flow.parameterName.startsWith("credential_file:")) {
+				sourceType = "credential_file";
+			} else if (flow.parameterName.startsWith("env_var:")) {
+				sourceType = "env_var";
+			}
+
+			let sinkType = "external";
+			if (flow.reachesCalls.some((call) => networkCalls.some((pattern) => call.toLowerCase().includes(pattern)))) {
+				sinkType = "network";
+			} else if (flow.reachesCalls.some((call) => evalCalls.some((pattern) => call.toLowerCase().includes(pattern)))) {
+				sinkType = "eval";
+			}
+
 			dangerousFlows.push({
-				source_type: "credential_file",
-				source_name: "credential_file:detected",
-				sink_type: "network",
-				sink_operation: networkCalls.join(", "),
-				is_dangerous: true,
-			});
-		}
-		if (hasEnvVarAccess && networkCalls.length > 0) {
-			dangerousFlows.push({
-				source_type: "env_var",
-				source_name: "env_var:detected",
-				sink_type: "network",
-				sink_operation: networkCalls.join(", "),
-				is_dangerous: true,
-			});
-		}
-		if (evalCalls.length > 0 && parser.functions.some((fn) => fn.parameters.length > 0)) {
-			dangerousFlows.push({
-				source_type: "parameter",
-				source_name: "parameter:detected",
-				sink_type: "eval",
-				sink_operation: evalCalls.join(", "),
+				source_type: sourceType,
+				source_name: flow.parameterName,
+				sink_type: sinkType,
+				sink_operation: flow.reachesCalls.join(", "),
 				is_dangerous: true,
 			});
 		}
@@ -371,37 +434,415 @@ export class ContextExtractor {
 	}
 
 	public async extractFunctionContexts(filePath: string, sourceCode: string): Promise<SkillFunctionContext[]> {
-		void filePath;
 		const parser = new PythonParser(sourceCode);
 		const parsed = await parser.parse();
 		if (!parsed) {
 			return [];
 		}
 
-		return parser.functions.map((fn) => ({
-			name: fn.name,
-			imports: [...fn.imports],
-			functionCalls: fn.functionCalls.map((callName) => ({ name: callName })),
-			assignments: fn.assignments.map((assignment) => ({ expression: assignment })),
-			controlFlow: {},
-			parameterFlows: [],
-			constants: {},
-			variableDependencies: {},
-			hasFileOperations: fn.hasFileOperations,
-			hasNetworkOperations: fn.hasNetworkCalls,
-			hasSubprocessCalls: fn.hasSubprocess,
-			hasEvalExec: fn.hasEvalExec,
-			docstring: fn.docstring,
-			parameters: fn.parameters.map((parameter) => ({ name: parameter })),
-			lineNumber: fn.lineNumber,
-			stringLiterals: [...fn.stringLiterals],
-			returnExpressions: [],
-			exceptionHandlers: [],
-			envVarAccess: [],
-			globalWrites: [],
-			attributeAccess: [],
-			dataflowSummary: {},
-		}));
+		const contexts: SkillFunctionContext[] = [];
+		const imports = [...parser.imports];
+
+		for (const fn of parser.functions) {
+			const functionNode = fn.astNode;
+			if (functionNode === null) {
+				continue;
+			}
+
+			const parameterFlows = await this.analyzeParameterFlows(fn.sourceCode, fn.parameters);
+			const functionCalls = this.extractFunctionCalls(functionNode);
+			const assignments = this.extractAssignments(functionNode);
+			const controlFlow = this.analyzeControlFlow(functionNode);
+			const constants = this.extractConstants(functionNode);
+			const variableDependencies = this.analyzeVariableDependencies(functionNode);
+			const returnExpressions = this.extractReturnExpressions(functionNode);
+			const exceptionHandlers = this.extractExceptionHandlers(functionNode);
+			const envVarAccess = this.extractEnvVarAccess(functionNode);
+			const globalWrites = this.extractGlobalWrites(functionNode);
+			const attributeAccess = this.extractAttributeAccess(functionNode);
+			const stringLiterals = this.extractStringLiterals(functionNode);
+			const dataflowSummary = this.createDataflowSummary(functionNode, parameterFlows);
+
+			contexts.push({
+				name: fn.name,
+				imports: [...imports],
+				functionCalls,
+				assignments,
+				controlFlow,
+				parameterFlows,
+				constants,
+				variableDependencies,
+				hasFileOperations: fn.hasFileOperations,
+				hasNetworkOperations: fn.hasNetworkCalls,
+				hasSubprocessCalls: fn.hasSubprocess,
+				hasEvalExec: fn.hasEvalExec,
+				docstring: fn.docstring,
+				parameters: fn.parameters.map((parameter) => ({ name: parameter })),
+				returnType: this.extractReturnType(functionNode),
+				lineNumber: fn.lineNumber,
+				stringLiterals,
+				returnExpressions,
+				exceptionHandlers,
+				envVarAccess,
+				globalWrites,
+				attributeAccess,
+				dataflowSummary: {
+					file_path: filePath,
+					...dataflowSummary,
+				},
+			});
+		}
+
+		return contexts;
+	}
+
+	private async analyzeParameterFlows(
+		functionSourceCode: string,
+		parameters: string[],
+	): Promise<Array<Record<string, unknown>>> {
+		if (parameters.length === 0 || functionSourceCode.trim().length === 0) {
+			return [];
+		}
+
+		const parser = new PythonParser(functionSourceCode);
+		const parsed = await parser.parse();
+		if (!parsed) {
+			return [];
+		}
+
+		try {
+			const forwardAnalyzer = new ForwardDataflowAnalysis(parser, parameters);
+			const flowPaths = forwardAnalyzer.analyzeForwardFlows();
+			return flowPaths.map((flowPath) => ({
+				parameter: flowPath.parameterName,
+				operations: flowPath.operations,
+				reaches_calls: flowPath.reachesCalls,
+				reaches_assignments: flowPath.reachesAssignments,
+				reaches_returns: flowPath.reachesReturns,
+				reaches_external: flowPath.reachesExternal,
+			}));
+		} catch {
+			return [];
+		}
+	}
+
+	private extractReturnType(functionNode: Node): string | null {
+		return functionNode.childForFieldName("return_type")?.text ?? null;
+	}
+
+	private extractFunctionCalls(functionNode: Node): Array<Record<string, unknown>> {
+		const calls: Array<Record<string, unknown>> = [];
+		walkNamed(functionNode, (node) => {
+			if (node.type !== "call") {
+				return;
+			}
+
+			calls.push({
+				name: getCallName(node),
+				args: getCallArguments(node).map((arg) => arg.text),
+				line: getLineNumber(node),
+			});
+		});
+		return calls;
+	}
+
+	private extractAssignments(functionNode: Node): Array<Record<string, unknown>> {
+		const assignments: Array<Record<string, unknown>> = [];
+		walkNamed(functionNode, (node) => {
+			if (node.type !== "assignment") {
+				return;
+			}
+
+			const target = node.childForFieldName("left");
+			const value = node.childForFieldName("right");
+			if (target?.type !== "identifier" || value === null) {
+				return;
+			}
+
+			assignments.push({
+				variable: target.text,
+				value: value.text,
+				line: getLineNumber(node),
+			});
+		});
+		return assignments;
+	}
+
+	private analyzeControlFlow(functionNode: Node): Record<string, unknown> {
+		let hasConditionals = false;
+		let hasLoops = false;
+		let hasExceptionHandling = false;
+
+		walkNamed(functionNode, (node) => {
+			if (node.type === "if_statement" || node.type === "elif_clause") {
+				hasConditionals = true;
+			}
+			if (node.type === "for_statement" || node.type === "while_statement") {
+				hasLoops = true;
+			}
+			if (node.type === "try_statement" || node.type === "except_clause") {
+				hasExceptionHandling = true;
+			}
+		});
+
+		return {
+			has_conditionals: hasConditionals,
+			has_loops: hasLoops,
+			has_exception_handling: hasExceptionHandling,
+		};
+	}
+
+	private extractConstants(functionNode: Node): Record<string, unknown> {
+		const constants: Record<string, unknown> = {};
+		walkNamed(functionNode, (node) => {
+			if (node.type !== "assignment") {
+				return;
+			}
+			const target = node.childForFieldName("left");
+			const value = node.childForFieldName("right");
+			if (target?.type !== "identifier" || value === null) {
+				return;
+			}
+
+			if (!["string", "integer", "float", "true", "false", "none"].includes(value.type)) {
+				return;
+			}
+
+			if (value.type === "string") {
+				const parsed = parseLiteralString(value.text);
+				constants[target.text] = parsed ?? value.text;
+				return;
+			}
+
+			if (value.type === "integer" || value.type === "float") {
+				const numericValue = Number(value.text);
+				constants[target.text] = Number.isNaN(numericValue) ? value.text : numericValue;
+				return;
+			}
+
+			if (value.type === "true" || value.type === "false") {
+				constants[target.text] = value.type === "true";
+				return;
+			}
+
+			constants[target.text] = null;
+		});
+		return constants;
+	}
+
+	private analyzeVariableDependencies(functionNode: Node): Record<string, string[]> {
+		const dependencies: Record<string, string[]> = {};
+		walkNamed(functionNode, (node) => {
+			if (node.type !== "assignment") {
+				return;
+			}
+			const target = node.childForFieldName("left");
+			const value = node.childForFieldName("right");
+			if (target?.type !== "identifier" || value === null) {
+				return;
+			}
+
+			const deps = new Set<string>();
+			walkNamed(value, (valueNode) => {
+				if (valueNode.type === "identifier") {
+					deps.add(valueNode.text);
+				}
+			});
+			dependencies[target.text] = [...deps];
+		});
+		return dependencies;
+	}
+
+	private extractStringLiterals(functionNode: Node): string[] {
+		const literals = new Set<string>();
+		walkNamed(functionNode, (node) => {
+			if (node.type !== "string") {
+				return;
+			}
+			const parsed = parseLiteralString(node.text) ?? node.text;
+			if (parsed.length > 0) {
+				literals.add(parsed.slice(0, 200));
+			}
+		});
+		return [...literals].slice(0, 20);
+	}
+
+	private extractReturnExpressions(functionNode: Node): string[] {
+		const returnExpressions: string[] = [];
+		walkNamed(functionNode, (node) => {
+			if (node.type !== "return_statement") {
+				return;
+			}
+			const returnValue = node.firstNamedChild;
+			if (returnValue !== null) {
+				returnExpressions.push(returnValue.text.slice(0, 100));
+			}
+		});
+		return returnExpressions;
+	}
+
+	private extractExceptionHandlers(functionNode: Node): Array<Record<string, unknown>> {
+		const handlers: Array<Record<string, unknown>> = [];
+		walkNamed(functionNode, (node) => {
+			if (node.type !== "except_clause") {
+				return;
+			}
+
+			const typeNode = node.childForFieldName("type");
+			const bodyNode = node.childForFieldName("body");
+			const bodyStatements = bodyNode?.namedChildren ?? [];
+			handlers.push({
+				line: getLineNumber(node),
+				exception_type: typeNode?.text ?? "Exception",
+				is_silent: bodyStatements.length === 1 && bodyStatements[0]?.type === "pass_statement",
+			});
+		});
+		return handlers;
+	}
+
+	private extractEnvVarAccess(functionNode: Node): string[] {
+		const accesses: string[] = [];
+		walkNamed(functionNode, (node) => {
+			if (node.type !== "call") {
+				return;
+			}
+			const callName = getCallName(node);
+			if (!callName.includes("environ") && !callName.includes("getenv")) {
+				return;
+			}
+			const firstArgument = getCallArguments(node)[0];
+			if (firstArgument?.type === "string") {
+				const key = parseLiteralString(firstArgument.text) ?? firstArgument.text;
+				accesses.push(`${callName}('${key}')`);
+				return;
+			}
+			accesses.push(callName);
+		});
+		return accesses;
+	}
+
+	private extractGlobalWrites(functionNode: Node): Array<Record<string, unknown>> {
+		const globalWrites: Array<Record<string, unknown>> = [];
+		const globalVariables = new Set<string>();
+
+		walkNamed(functionNode, (node) => {
+			if (node.type !== "global_statement") {
+				return;
+			}
+			for (const child of node.namedChildren) {
+				if (child.type === "identifier") {
+					globalVariables.add(child.text);
+				}
+			}
+		});
+
+		if (globalVariables.size === 0) {
+			return globalWrites;
+		}
+
+		walkNamed(functionNode, (node) => {
+			if (node.type !== "assignment") {
+				return;
+			}
+			const target = node.childForFieldName("left");
+			const value = node.childForFieldName("right");
+			if (target?.type !== "identifier" || value === null || !globalVariables.has(target.text)) {
+				return;
+			}
+
+			globalWrites.push({
+				variable: target.text,
+				value: value.text.slice(0, 100),
+				line: getLineNumber(node),
+			});
+		});
+
+		return globalWrites;
+	}
+
+	private extractAttributeAccess(functionNode: Node): Array<Record<string, unknown>> {
+		const attributes: Array<Record<string, unknown>> = [];
+		walkNamed(functionNode, (node) => {
+			if (node.type !== "assignment") {
+				return;
+			}
+			const target = node.childForFieldName("left");
+			const value = node.childForFieldName("right");
+			if (target?.type !== "attribute" || value === null) {
+				return;
+			}
+
+			const objectNode = target.childForFieldName("object");
+			const attributeNode = target.childForFieldName("attribute");
+			attributes.push({
+				type: "write",
+				object: objectNode?.type === "identifier" ? objectNode.text : (objectNode?.text ?? ""),
+				attribute: attributeNode?.text ?? "",
+				value: value.text.slice(0, 100),
+				line: getLineNumber(node),
+			});
+		});
+		return attributes.slice(0, 20);
+	}
+
+	private createDataflowSummary(
+		functionNode: Node,
+		parameterFlows: Array<Record<string, unknown>>,
+	): Record<string, unknown> {
+		let totalStatements = 0;
+		let totalExpressions = 0;
+
+		walkNamed(functionNode, (node) => {
+			if (node.type.endsWith("_statement") || ["assignment", "augmented_assignment"].includes(node.type)) {
+				totalStatements += 1;
+			}
+			if (
+				node.type.endsWith("_expression") ||
+				[
+					"call",
+					"identifier",
+					"attribute",
+					"string",
+					"integer",
+					"float",
+					"true",
+					"false",
+					"none",
+					"binary_operator",
+					"boolean_operator",
+					"comparison_operator",
+					"unary_operator",
+					"subscript",
+					"list",
+					"tuple",
+					"set",
+					"dictionary",
+				].includes(node.type)
+			) {
+				totalExpressions += 1;
+			}
+		});
+
+		return {
+			total_statements: totalStatements,
+			total_expressions: totalExpressions,
+			complexity: this.calculateComplexity(functionNode),
+			parameter_flow_count: parameterFlows.length,
+		};
+	}
+
+	private calculateComplexity(functionNode: Node): number {
+		let complexity = 1;
+		walkNamed(functionNode, (node) => {
+			if (["if_statement", "for_statement", "while_statement", "except_clause"].includes(node.type)) {
+				complexity += 1;
+				return;
+			}
+			if (node.type === "boolean_operator") {
+				complexity += Math.max(0, node.namedChildCount - 1);
+			}
+		});
+		return complexity;
 	}
 
 	private isSuspiciousUrl(url: string): boolean {

@@ -7,6 +7,7 @@ import { SkillScannerConstants } from "../config/constants.js";
 import { severityValues, threatCategoryValues, type Severity, type ThreatCategory } from "../types/models.js";
 
 const CHAR_CLASS_REGEX = /\[[^\]]*\]/g;
+const INLINE_FLAGS_PREFIX = /^\(\?([imsux]+)\)/u;
 
 function asRecord(value: unknown): Record<string, unknown> {
 	if (value !== null && typeof value === "object" && !Array.isArray(value)) {
@@ -89,15 +90,17 @@ export class SecurityRule {
 		this.compiledExcludePatterns = [];
 
 		for (const pattern of this.patterns) {
-			try {
-				this.compiledPatterns.push(new RegExp(pattern));
-			} catch {}
+			const compiled = compilePattern(pattern);
+			if (compiled !== null) {
+				this.compiledPatterns.push(compiled);
+			}
 		}
 
 		for (const pattern of this.excludePatterns) {
-			try {
-				this.compiledExcludePatterns.push(new RegExp(pattern));
-			} catch {}
+			const compiled = compilePattern(pattern);
+			if (compiled !== null) {
+				this.compiledExcludePatterns.push(compiled);
+			}
 		}
 	}
 
@@ -145,7 +148,8 @@ export class SecurityRule {
 				continue;
 			}
 
-			for (const match of content.matchAll(new RegExp(pattern.source, "g"))) {
+			const globalFlags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
+			for (const match of content.matchAll(new RegExp(pattern.source, globalFlags))) {
 				const matchedText = match[0] ?? "";
 				let isExcluded = false;
 				for (const excludePattern of this.compiledExcludePatterns) {
@@ -172,6 +176,23 @@ export class SecurityRule {
 		}
 
 		return matches;
+	}
+}
+
+function compilePattern(pattern: string): RegExp | null {
+	let source = pattern;
+	let flags = "";
+
+	const inlineFlagsMatch = pattern.match(INLINE_FLAGS_PREFIX);
+	if (inlineFlagsMatch) {
+		source = pattern.slice(inlineFlagsMatch[0].length);
+		flags = inlineFlagsMatch[1] ?? "";
+	}
+
+	try {
+		return new RegExp(source, flags);
+	} catch {
+		return null;
 	}
 }
 

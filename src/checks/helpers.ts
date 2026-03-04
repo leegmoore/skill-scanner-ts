@@ -1,4 +1,5 @@
-import { NotImplementedError } from "../errors/index.js";
+import { createHash } from "node:crypto";
+import { parse } from "pathe";
 import type { ScanPolicy } from "../policy/scan-policy.js";
 
 export const READ_PATTERNS = [
@@ -37,16 +38,25 @@ export const GLOB_PATTERNS = [
 	/fnmatch\./u,
 ];
 
-export const SKILL_NAME_PATTERN = /[a-z0-9-]+/u;
+export const SKILL_NAME_PATTERN = /^[a-z0-9-]+$/u;
 
 export function generateFindingId(ruleId: string, context: string): string {
-	void ruleId;
-	void context;
-	throw new NotImplementedError("generateFindingId");
+	const hash = createHash("sha256");
+	hash.update(`${ruleId}:${context}`);
+	return `${ruleId}_${hash.digest("hex").slice(0, 10)}`;
 }
 
 export function isDocFile(relativePath: string, policy: ScanPolicy): boolean {
-	void relativePath;
-	void policy;
-	throw new NotImplementedError("isDocFile");
+	const parts = relativePath.split("/");
+	const docIndicators = policy.ruleScoping.docPathIndicators;
+	if (parts.some((part) => docIndicators.has(part.toLowerCase()))) {
+		return true;
+	}
+
+	const docRegex = policy.compiledDocFilenameRegex;
+	if (docRegex === null) {
+		return false;
+	}
+
+	return docRegex.test(parse(relativePath).name);
 }

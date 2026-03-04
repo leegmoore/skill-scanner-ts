@@ -326,7 +326,7 @@ describe("Rule quality regression tests", () => {
 	test("keeps full private key block detection", () => {
 		const { tempRoot, skill } = createQuickSkill({
 			"SKILL.md":
-				"---\nname: test\ndescription: Test\n---\n\n-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDkV7c8xYxqv7hW\n-----END PRIVATE KEY-----\n",
+				"---\nname: test\ndescription: Test\n---\n\n-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDkV7c8xYxqv7hW\nh4Q9mHh3m2oY9vQj0lYj3N7x2qQkzY8Q1mN0v8zL8jQ2x9vJ3f9kQvW8n1oP2mRz\n-----END PRIVATE KEY-----\n",
 		});
 
 		try {

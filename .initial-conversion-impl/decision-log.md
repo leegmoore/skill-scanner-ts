@@ -44,3 +44,6 @@ Biome 2.4.4 removed `organizeImports` top-level key (now `assist.actions.source.
 
 ## D-015: BaseAnalyzer defaults to ScanPolicy.default()
 Updated `BaseAnalyzer` so the `policy` constructor argument is optional and defaults to `ScanPolicy.default()`, matching Python behavior (`policy or ScanPolicy.default()`). This keeps analyzer constructors parity-friendly and avoids repetitive policy fallback logic in each analyzer implementation.
+
+## D-016: RuleLoader compiles Python-style inline regex flags (`(?i)`) into JS flags
+Python signature YAML uses inline flag prefixes (for example `(?i)` in `DATA_EXFIL_HTTP_POST`). JS `RegExp` does not support those prefixes directly, so rule compilation now strips the inline prefix and maps it to JS flags before compiling. Multi-line full-content scanning also preserves original regex flags when adding global matching. This restores parity for case-insensitive signature rules without changing rule data files.

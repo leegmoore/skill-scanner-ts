@@ -31,6 +31,23 @@ export { checkBinaryFiles } from "./checks/binary-files.js";
 export { checkFileInventory } from "./checks/file-inventory.js";
 export { checkHiddenFiles } from "./checks/hidden-files.js";
 export { checkManifest } from "./checks/manifest.js";
+export { checkAllowedTools, checkAllowedToolsViolations } from "./checks/allowed-tools.js";
+export { checkAnalyzability } from "./checks/analyzability.js";
+export { ARCHIVE_RULE_IDS, checkArchives } from "./checks/archives.js";
+export { checkAssets, checkAssetFiles } from "./checks/assets.js";
+export { BYTECODE_RULE_IDS, checkBytecode } from "./checks/bytecode.js";
+export {
+	checkConsistency,
+	checkDescriptionMismatch,
+	manifestDeclaresNetwork,
+	skillUsesNetwork,
+} from "./checks/consistency.js";
+export {
+	checkExternalTools,
+	checkHomoglyphAttacks,
+	checkOfficeDocuments,
+	checkPdfDocuments,
+} from "./checks/external-tools.js";
 
 export { SkillLoader, loadSkill } from "./core/loader.js";
 export {
@@ -43,7 +60,25 @@ export {
 	validationErrorCodeValues,
 } from "./core/validator.js";
 export { BaseAnalyzer } from "./core/analyzers/base.js";
+export { BytecodeAnalyzer } from "./core/analyzers/bytecode.js";
 export { StaticAnalyzer } from "./core/analyzers/static.js";
+export {
+	AnalyzabilityReport,
+	computeAnalyzability,
+	FileAnalyzability,
+} from "./core/analyzability.js";
+export {
+	ContentExtractor,
+	ExtractionLimits,
+	ExtractionResult,
+} from "./core/extractors/content-extractor.js";
+export {
+	checkExtensionMismatch,
+	detectMagic,
+	detectMagicFromBytes,
+	getExtensionFamily,
+	MagicMatch,
+} from "./core/file-magic.js";
 export {
 	applySeverityOverrides,
 	dedupeFindings,
@@ -191,7 +226,17 @@ export type {
 	ScanPolicyOptions,
 } from "./policy/scan-policy.js";
 export type { YaraMode } from "./policy/yara-modes.js";
+export type { BytecodeAnalyzerOptions } from "./core/analyzers/bytecode.js";
 export type { StaticAnalyzerOptions } from "./core/analyzers/static.js";
+export type {
+	AnalyzabilityReportOptions,
+	FileAnalyzabilityOptions,
+} from "./core/analyzability.js";
+export type {
+	ExtractionLimitsOptions,
+	ExtractionResultOptions,
+} from "./core/extractors/content-extractor.js";
+export type { ExtensionMismatchResult } from "./core/file-magic.js";
 export type { ReferenceScanOptions } from "./core/analyzers/static/reference-scanner.js";
 export type { YaraMatchingOptions } from "./core/analyzers/static/yara-matching.js";
 

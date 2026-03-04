@@ -134,12 +134,24 @@ export { BashTaintType, analyzeBashScript, analyze_bash_script } from "./core/an
 export { BytecodeAnalyzer } from "./core/analyzers/bytecode.js";
 export { BehavioralAnalyzer } from "./core/analyzers/behavioral.js";
 export {
+	AIDefenseAnalyzer,
+	AI_DEFENSE_API_URL,
+	DEFAULT_ENABLED_RULES,
+} from "./core/analyzers/aidefense.js";
+export { CrossSkillScanner } from "./core/analyzers/cross-skill.js";
+export {
 	LLMAnalyzer,
 	LLMProvider,
 	type LLMAnalyzerOptions,
 	type SetEnrichmentContextOptions,
 	SecurityError,
 } from "./core/analyzers/llm/analyzer.js";
+export {
+	MetaAnalysisResult,
+	MetaAnalyzer,
+	applyMetaAnalysisToResults,
+	apply_meta_analysis_to_results,
+} from "./core/analyzers/meta.js";
 export {
 	PromptBuilder,
 	type BuildThreatAnalysisPromptOptions,
@@ -156,9 +168,17 @@ export {
 	type LlmRequestHandlerOptions,
 } from "./core/analyzers/llm/request-handler.js";
 export { ResponseParser, type ParsedLlmResponse } from "./core/analyzers/llm/response-parser.js";
+export {
+	AlignmentLLMClient,
+	AlignmentOrchestrator,
+	AlignmentPromptBuilder,
+	AlignmentResponseValidator,
+	ThreatVulnerabilityClassifier,
+} from "./core/analyzers/alignment/index.js";
 export { PipelineAnalyzer, TaintType } from "./core/analyzers/pipeline.js";
 export { StaticAnalyzer } from "./core/analyzers/static.js";
 export { TriggerAnalyzer } from "./core/analyzers/trigger.js";
+export { VirusTotalAnalyzer } from "./core/analyzers/virustotal.js";
 export {
 	AnalyzabilityReport,
 	computeAnalyzability,
@@ -334,12 +354,29 @@ export type {
 export type { BytecodeAnalyzerOptions } from "./core/analyzers/bytecode.js";
 export type { BehavioralAnalyzerOptions } from "./core/analyzers/behavioral.js";
 export type {
+	AIDefenseAnalyzerOptions,
+	AIDefenseRule,
+} from "./core/analyzers/aidefense.js";
+export type { CrossSkillScannerOptions } from "./core/analyzers/cross-skill.js";
+export type {
+	AlignmentCheckResult,
+	AlignmentLLMClientOptions,
+	AlignmentOrchestratorOptions,
+	AlignmentPromptBuilderOptions,
+	ThreatVulnerabilityClassifierOptions,
+} from "./core/analyzers/alignment/index.js";
+export type {
+	MetaAnalysisResultOptions,
+	MetaAnalyzerOptions,
+} from "./core/analyzers/meta.js";
+export type {
 	CommandNode,
 	PipelineAnalyzerOptions,
 	PipelineChain,
 } from "./core/analyzers/pipeline.js";
 export type { StaticAnalyzerOptions } from "./core/analyzers/static.js";
 export type { TriggerAnalyzerOptions } from "./core/analyzers/trigger.js";
+export type { VirusTotalAnalyzerOptions } from "./core/analyzers/virustotal.js";
 export type {
 	AnalyzabilityReportOptions,
 	FileAnalyzabilityOptions,

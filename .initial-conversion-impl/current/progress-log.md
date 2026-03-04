@@ -5,14 +5,15 @@
 - [x] (Turn 30) Stage 4A skeleton: created `src/core/analyzers/llm/` module set (`prompt-builder`, `response-parser`, `request-handler`, `provider-config`, `analyzer`) with compile-safe stubs and SDK exports wired in `src/index.ts`
 - [x] (Turn 31) Stage 4A tests (Red): ported initial Vitest suites for LLM module behavior in `test/core/analyzers/llm/{prompt-builder,response-parser,request-handler,analyzer}.test.ts` (prompt anti-injection/budget formatting expectations, JSON parsing cases, Google schema sanitization fixtures, analyzer orchestration/path helper expectations)
 - [x] (Turn 32) Stage 4A implementation (Green): implemented `prompt-builder`, `response-parser`, `request-handler`, `provider-config`, and `analyzer` with Python-parity behavior for prompt loading/delimiters, budget gating, schema loading/sanitization, AI SDK request plumbing, finding conversion, and path helpers; `test/core/analyzers/llm/*` now green and full `bun run verify` passes
+- [x] (Turn 33) Stage 4B skeleton: added compile-safe module shells for `MetaAnalyzer`, `CrossSkillScanner`, `VirusTotalAnalyzer`, `AIDefenseAnalyzer`, and the alignment analyzer tree under `src/core/analyzers/alignment/*`; wired SDK exports in `src/index.ts`; stubs currently throw `new Error("Not implemented")`; full `bun run verify` passes
 
 ## In Progress
-- [ ] Stage 4B skeleton: meta-analyzer, cross-skill, virustotal, aidefense, alignment modules
+- [ ] Stage 4B tests (Red): port from `test_meta_analyzer.py`, `test_cross_skill_scanner.py`, `test_virustotal_analyzer.py`
 
 ## Up Next
-- [ ] Stage 4B skeleton: meta-analyzer, cross-skill, virustotal, aidefense, alignment modules
 - [ ] Stage 4B tests (Red): port from `test_meta_analyzer.py`, `test_cross_skill_scanner.py`, `test_virustotal_analyzer.py`
 - [ ] Stage 4B implementation (Green): meta-analyzer correlation, cross-skill Jaccard/patterns, cloud analyzers
+- [ ] Stage 4B: decide whether to port `test_aidefense_analyzer.py` in this phase slice or defer to cloud-analyzer implementation turn (tests are extensive and async-heavy)
 - [ ] Stage 4C skeleton: SkillScanner orchestrator, AnalyzerFactory
 - [ ] Stage 4C tests (Red): port from `test_scanner.py`, `test_integration.py`, `test_policy_integration.py`
 - [ ] Stage 4C implementation (Green): two-phase execution, enrichment pipeline, directory scan, content-only path
@@ -32,9 +33,17 @@
 - Full gate is green after implementation: `bun run verify` passes (format, lint, typecheck, all tests)
 - Meta-analyzer (1,101 lines) is the second-largest file — read carefully before porting
 - Keep Phase 1 + Phase 2 + Phase 3 tests green throughout Phase 4
+- Stage 4B skeleton files added:
+- `src/core/analyzers/meta.ts`
+- `src/core/analyzers/cross-skill.ts`
+- `src/core/analyzers/virustotal.ts`
+- `src/core/analyzers/aidefense.ts`
+- `src/core/analyzers/alignment/{index,alignment-prompt-builder,alignment-response-validator,alignment-llm-client,threat-vulnerability-classifier,alignment-orchestrator}.ts`
+- `src/index.ts` now exports all new analyzer classes/types/constants (`MetaAnalyzer`, `CrossSkillScanner`, `VirusTotalAnalyzer`, `AIDefenseAnalyzer`, alignment classes, and meta apply helpers)
+- Meta skeleton currently includes both camelCase and snake_case parity wrappers (`analyzeWithFindings` + `analyze_with_findings`, `toDict` + `to_dict`, etc.) to reduce test-port churn
 
 ## Next Turn Goal
-- Start Stage 4B Skeleton: add compile-safe class/module shells for `meta`, `cross-skill`, `virustotal`, `aidefense`, and alignment analyzer tree, wire exports, and confirm `bun run typecheck` before beginning Stage 4B Red tests.
+- Stage 4B Red: port initial Vitest suites for `meta`, `cross-skill`, and `virustotal` from Python tests so they compile and run against current stubs (expected failing assertions due to `Not implemented`), while keeping pre-existing tests green.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

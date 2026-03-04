@@ -7,14 +7,16 @@
 - [x] (Turn 42) Stage 5B skeleton: scaffolded citty CLI shell and command/config modules (`src/cli.ts`, `src/cli/normalize-args.ts`, `src/commands/{main,scan,scan-all,validate}-command.ts`, `src/config/{configuration-loader,configuration-schema,default-configuration}.ts`) with compile-green stubs wired end-to-end.
 - [x] (Turn 43) Stage 5B tests (Red): added `test/cli/commands.test.ts` + `test/config/configuration-loader.test.ts` porting CLI format/exit/config coverage from `test_cli_formats.py` and `test_cli_custom_rules.py`; validated red failures were stub-driven.
 - [x] (Turn 43) Stage 5B implementation (Green): implemented env/config loading (`c12` + Zod merge precedence), `scan`/`scan-all`/`validate` command handlers, formatter selection, fail-on exit logic, and expanded main help/quickstart text; full `bun run verify` passed.
+- [x] (Turn 44) Stage 5C parity utility (Skeleton→Red→Green): added `src/parity/compare-scan-results.ts` (+ `src/parity/index.ts`) with path normalization, finding tuple normalization, tuple sorting, and strict multiset parity diffing; exported via `src/index.ts`; added parity tests in `test/parity/*`; full `bun run verify` passed.
+- [x] (Turn 44) Stage 5C fixture scaffolding: copied parity skill fixtures into `test/fixtures/skills/parity/{safe,malicious}/...` from Python evals (excluding `_expected.json`) and added baseline-loading harness fixture `test/fixtures/parity/python-baselines/sample-scan.json`.
 
 ## In Progress
-- [ ] Stage 5C skeleton: parity comparison utility
+- [ ] Stage 5C tests: port remaining cross-cutting suites (`test_e2e.py`, `test_bug_fixes.py`, `test_issue_fixes.py`, `test_robustness_features.py`, CLI-only slices from `test_cli_tui_api_fixes.py`)
 
 ## Up Next
-- [ ] Stage 5C skeleton: parity comparison utility
-- [ ] Stage 5C tests (Red): parity fixtures, remaining test ports (e2e, bug fixes, robustness)
-- [ ] Stage 5C implementation (Green): fix any divergences found by parity tests
+- [ ] Stage 5C tests (Red): begin with `test_e2e.py` CLI/scanner parity slices not yet covered
+- [ ] Stage 5C tests (Red): port high-value robustness/issue regression cases that are not already represented in TS suite
+- [ ] Stage 5C implementation (Green): resolve parity gaps found by new Stage 5C regression tests
 
 ## Notes to Self
 - IMPORTANT: User wants clean SDK with thin CLI mapped to it (ccs-cloner pattern)
@@ -38,9 +40,20 @@
 - `validate` command now runs structural validation only (no analyzer execution), supports human/json output, and uses `0/1` exits for valid/invalid.
 - Main help now includes commands, format modes, presets, env vars, examples; quickstart remains under 1500 chars.
 - New CLI/config tests are currently passing and full verify remains green.
+- Stage 5C parity utility now lives in `src/parity/compare-scan-results.ts`:
+- `normalizePathForParity` normalizes to relative forward-slash paths (with optional base dir)
+- `normalizeFindingTuple` supports both camelCase and snake_case finding payloads
+- `sortNormalizedTuples` follows parity contract ordering (`ruleId`, `category`, `filePath`, `lineNumber`)
+- `compareScanResults` performs strict tuple-set equivalence with multiset-aware missing/extra reporting
+- Stage 5C tests added:
+- `test/parity/compare-scan-results.test.ts`
+- `test/parity/parity-baseline-harness.test.ts`
+- `test/parity/scanner-parity-harness.test.ts`
+- Parity fixture tree is now under `test/fixtures/skills/parity/` with safe + malicious samples (including eicar binary fixture); `_expected.json` files intentionally excluded from scanned fixture contents.
+- Attempting to run Python CLI for baseline generation currently fails locally due missing Python dependency `yara_x` (`ModuleNotFoundError`), so the new baseline harness currently uses a synthetic Python-style JSON fixture. Revisit real baseline generation once Python env is provisioned.
 
 ## Next Turn Goal
-- Start Stage 5C skeleton/tests: add parity comparison utility + fixture baseline loading harness, then begin porting remaining cross-cutting parity/regression tests (`test_e2e.py`, `test_bug_fixes.py`, `test_issue_fixes.py`, `test_robustness_features.py`, CLI-only slices from `test_cli_tui_api_fixes.py`).
+- Start Stage 5C regression ports from Python `test_e2e.py` and `test_robustness_features.py` (non-duplicative cases first), then implement fixes for any resulting parity regressions while keeping full `bun run verify` green.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

@@ -61,6 +61,13 @@ export {
 	checkOfficeDocuments,
 	checkPdfDocuments,
 } from "./checks/external-tools.js";
+export {
+	compareScanResults,
+	normalizeFindingTuple,
+	normalizePathForParity,
+	sortNormalizedTuples,
+	tupleKey,
+} from "./parity/index.js";
 export { ContextExtractor, SkillScriptContext } from "./analysis/context-extractor.js";
 export {
 	CallSite,
@@ -319,6 +326,11 @@ export type {
 	SkillScannerConfig,
 	ThreatCategory,
 } from "./types/index.js";
+export type {
+	NormalizedTuple,
+	NormalizeFindingOptions,
+	ParityResult,
+} from "./parity/index.js";
 
 export type {
 	RuleLoaderOptions,

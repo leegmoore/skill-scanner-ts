@@ -1,15 +1,14 @@
 # Progress Log
 
 ## Completed
-<!-- Phase 5 fresh start — see completed/phase-4/ for prior progress -->
+- [x] (Turn 41) Stage 5A skeleton: added `src/output/` formatter modules (`json-formatter.ts`, `markdown-formatter.ts`, `sarif-formatter.ts`, `table-formatter.ts`) plus `src/output/index.ts` with compile-green stubs.
+- [x] (Turn 41) Stage 5A tests (Red): ported reporter coverage to `test/output/formatters.test.ts` and validated initial red failures were stub-driven.
+- [x] (Turn 41) Stage 5A implementation (Green): implemented JSON/Markdown/SARIF/Table formatters as pure functions; full `bun run verify` passed.
 
 ## In Progress
-- [ ] Stage 5A skeleton: output formatter stubs (JSON, SARIF, markdown, table)
+- [ ] Stage 5B skeleton: CLI entry, commands, and config system scaffolding (citty + c12 + Zod)
 
 ## Up Next
-- [ ] Stage 5A skeleton (compile green): create `src/output/` formatter modules with stubs
-- [ ] Stage 5A tests (Red): port from `test_reporters.py` — output shape, JSON validity, SARIF schema, markdown sections
-- [ ] Stage 5A implementation (Green): JSON (trivial), table (string formatting), markdown (template), SARIF (v2.1.0 schema)
 - [ ] Stage 5B skeleton: CLI entry, commands, config system (citty + c12 + Zod)
 - [ ] Stage 5B tests (Red): port from `test_cli_formats.py`, `test_cli_custom_rules.py` — command output, exit codes, flag parsing, env vars
 - [ ] Stage 5B implementation (Green): config system (c12 + Zod), scan command, scan-all command, validate command, help system
@@ -26,6 +25,15 @@
 - c12 for config loading with SKILL_SCANNER_* env var prefix
 - CLI flags > Environment variables > Config file > Defaults
 - Keep Phase 1–4 tests green throughout Phase 5
+- Stage 5A implementation details:
+- `formatJsonReport` supports `pretty` toggle and serializes `toDict()` output.
+- `formatSarifReport` emits SARIF 2.1.0 (`$schema`, `version`, `runs.tool.driver.rules`, `results`, `invocations`) for both `ScanResult` and `Report`.
+- `formatMarkdownReport` includes single-scan + multi-skill sections, severity grouping, finding details, and meta-analysis section hooks.
+- `formatTableReport` uses an internal table renderer (`grid`/`simple`/`plain`) and includes snippet evidence mode; no extra table dependency added.
+- New tests live in `test/output/formatters.test.ts` and currently pass (10 tests).
+
+## Next Turn Goal
+- Start Stage 5B skeleton: scaffold `src/commands/{main,scan,scan-all,validate}-command.ts`, `src/cli/normalize-args.ts`, and config modules with compile-green stubs wired through `src/cli.ts`.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

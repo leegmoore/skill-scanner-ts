@@ -1,4 +1,4 @@
-import { generateText } from "ai";
+import { generateText, Output } from "ai";
 
 import { ProviderConfig } from "../llm/provider-config.js";
 
@@ -89,8 +89,9 @@ export class AlignmentLLMClient {
 			llmBaseUrl: this.baseUrl,
 			llmApiVersion: this.apiVersion,
 		});
+		const useJsonResponseMode = !this.model.toLowerCase().startsWith("azure/");
 
-		const response = await generateText({
+		const response = await this._generateText({
 			model: model as never,
 			system:
 				"You are a security expert analyzing agent skills. You receive complete dataflow analysis and code context. Analyze if the skill description accurately describes what the code actually does. Respond ONLY with valid JSON. Do not include any markdown formatting or code blocks.",
@@ -98,13 +99,23 @@ export class AlignmentLLMClient {
 			maxOutputTokens: this.maxTokens,
 			temperature: this.temperature,
 			timeout: this.timeout * 1000,
+			output: useJsonResponseMode ? Output.json() : undefined,
 		});
 
+		if (response.output !== undefined) {
+			return JSON.stringify(response.output);
+		}
 		return response.text ?? "";
 	}
 
 	public async _make_llm_request(_prompt: string): Promise<string> {
 		return this._makeLlmRequest(_prompt);
+	}
+
+	public async _generateText(
+		options: Parameters<typeof generateText>[0],
+	): Promise<Awaited<ReturnType<typeof generateText>>> {
+		return generateText(options);
 	}
 }
 

@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { VirusTotalAnalyzer } from "../../../src/core/analyzers/virustotal.js";
 import { Skill, SkillFile, SkillManifest, type SkillFileType } from "../../../src/types/skill.js";
@@ -71,21 +71,21 @@ class DeterministicVirusTotalAnalyzer extends VirusTotalAnalyzer {
 		this.queriedHashes = [];
 	}
 
-	public override _queryVirustotal(fileHash: string): [Record<string, unknown> | null, boolean] {
+	public override async _queryVirustotal(fileHash: string): Promise<[Record<string, unknown> | null, boolean]> {
 		this.queriedHashes.push(fileHash);
 		return this.hashResults[fileHash] ?? [null, false];
 	}
 }
 
 describe("VirusTotalAnalyzer", () => {
-	test("returns no findings when analyzer is disabled", () => {
+	test("returns no findings when analyzer is disabled", async () => {
 		const tempRoot = mkdtempSync(join(tmpdir(), "vt-disabled-"));
 		try {
 			const skill = createSkill(tempRoot, {
 				"assets/test.bin": Buffer.from("binary-content"),
 			});
 			const analyzer = new VirusTotalAnalyzer({ apiKey: "test_key", enabled: false });
-			expect(analyzer.analyze(skill)).toEqual([]);
+			await expect(analyzer.analyzeAsync(skill)).resolves.toEqual([]);
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
 		}
@@ -104,7 +104,7 @@ describe("VirusTotalAnalyzer", () => {
 		expect(analyzer._isBinaryFile("custom/file.unknown")).toBe(false);
 	});
 
-	test("analyze queries only binary files and tracks validated files", () => {
+	test("analyzeAsync queries only binary files and tracks validated files", async () => {
 		const tempRoot = mkdtempSync(join(tmpdir(), "vt-analyze-"));
 		try {
 			const safeBinary = Buffer.from("SAFE-BINARY");
@@ -140,7 +140,7 @@ describe("VirusTotalAnalyzer", () => {
 				],
 			});
 
-			const findings = analyzer.analyze(skill);
+			const findings = await analyzer.analyzeAsync(skill);
 
 			expect(analyzer.queriedHashes).toHaveLength(2);
 			expect(new Set(analyzer.queriedHashes)).toEqual(new Set([safeHash, maliciousHash]));
@@ -156,7 +156,7 @@ describe("VirusTotalAnalyzer", () => {
 		}
 	});
 
-	test("unknown hash with upload disabled returns no findings", () => {
+	test("unknown hash with upload disabled returns no findings", async () => {
 		const tempRoot = mkdtempSync(join(tmpdir(), "vt-unknown-"));
 		try {
 			const unknownBuffer = Buffer.from("UNKNOWN");
@@ -165,7 +165,7 @@ describe("VirusTotalAnalyzer", () => {
 				"assets/unknown.bin": unknownBuffer,
 			});
 			const analyzer = new DeterministicVirusTotalAnalyzer({});
-			const findings = analyzer.analyze(skill);
+			const findings = await analyzer.analyzeAsync(skill);
 
 			expect(analyzer.queriedHashes).toEqual([unknownHash]);
 			expect(findings).toEqual([]);
@@ -204,52 +204,128 @@ describe("VirusTotalAnalyzer", () => {
 		expect(finding.metadata.references).toEqual([`https://www.virustotal.com/gui/file/${fileHash}`]);
 	});
 
-	test("queryVirustotal parses successful response payload", () => {
+	test("queryVirustotal parses successful response payload via fetch session", async () => {
 		const fileHash = "a".repeat(64);
-		const analyzer = new VirusTotalAnalyzer({ apiKey: "test_key" });
-		analyzer.session = {
-			get: () => ({
-				status: 200,
-				statusCode: 200,
-				json: () => ({
-					data: {
-						attributes: {
-							last_analysis_stats: {
-								malicious: 2,
-								suspicious: 1,
-								undetected: 55,
-								harmless: 6,
-							},
-							last_analysis_date: 1_735_689_600,
+		const fetchMock = vi.fn().mockResolvedValue({
+			status: 200,
+			json: async () => ({
+				data: {
+					attributes: {
+						last_analysis_stats: {
+							malicious: 2,
+							suspicious: 1,
+							undetected: 55,
+							harmless: 6,
 						},
+						last_analysis_date: 1_735_689_600,
 					},
-				}),
+				},
 			}),
-		};
+		});
+		vi.stubGlobal("fetch", fetchMock);
 
-		const [result, found] = analyzer._queryVirustotal(fileHash);
+		try {
+			const analyzer = new VirusTotalAnalyzer({ apiKey: "test_key" });
+			const [result, found] = await analyzer._queryVirustotal(fileHash);
 
-		expect(found).toBe(true);
-		expect(result).not.toBeNull();
-		expect(result?.malicious).toBe(2);
-		expect(result?.suspicious).toBe(1);
-		expect(result?.total_engines).toBe(64);
-		expect(result?.permalink).toBe(`https://www.virustotal.com/gui/file/${fileHash}`);
+			expect(found).toBe(true);
+			expect(result).not.toBeNull();
+			expect(result?.malicious).toBe(2);
+			expect(result?.suspicious).toBe(1);
+			expect(result?.total_engines).toBe(64);
+			expect(result?.permalink).toBe(`https://www.virustotal.com/gui/file/${fileHash}`);
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			expect(fetchMock).toHaveBeenCalledWith(
+				`https://www.virustotal.com/api/v3/files/${fileHash}`,
+				expect.objectContaining({
+					method: "GET",
+					headers: expect.objectContaining({
+						"x-apikey": "test_key",
+						Accept: "application/json",
+					}),
+				}),
+			);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
-	test("queryVirustotal returns not found on 404", () => {
-		const analyzer = new VirusTotalAnalyzer({ apiKey: "test_key" });
-		analyzer.session = {
-			get: () => ({
+	test("queryVirustotal returns not found on 404", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
 				status: 404,
-				statusCode: 404,
-				json: () => ({}),
+				json: async () => ({}),
 			}),
-		};
+		);
 
-		const [result, found] = analyzer._queryVirustotal("b".repeat(64));
+		try {
+			const analyzer = new VirusTotalAnalyzer({ apiKey: "test_key" });
+			const [result, found] = await analyzer._queryVirustotal("b".repeat(64));
 
-		expect(found).toBe(false);
-		expect(result).toBeNull();
+			expect(found).toBe(false);
+			expect(result).toBeNull();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	test("uploadAndScan uploads, polls analysis, and re-queries hash", async () => {
+		const tempRoot = mkdtempSync(join(tmpdir(), "vt-upload-"));
+		vi.useFakeTimers();
+		try {
+			const filePath = join(tempRoot, "sample.bin");
+			writeFileSync(filePath, Buffer.from("uploadable-binary"));
+			const fileHash = sha256(readFileSync(filePath));
+			const expectedResult = {
+				malicious: 0,
+				suspicious: 0,
+				total_engines: 64,
+				permalink: `https://www.virustotal.com/gui/file/${fileHash}`,
+			};
+
+			const fetchMock = vi
+				.fn()
+				.mockResolvedValueOnce({
+					status: 200,
+					json: async () => ({ data: { id: "analysis-123" } }),
+				})
+				.mockResolvedValueOnce({
+					status: 200,
+					json: async () => ({ data: { attributes: { status: "completed", stats: { harmless: 1 } } } }),
+				});
+			vi.stubGlobal("fetch", fetchMock);
+
+			const analyzer = new VirusTotalAnalyzer({
+				apiKey: "test_key",
+				analysisPollIntervalSeconds: 1,
+				analysisPollTimeoutSeconds: 10,
+			});
+			const querySpy = vi.spyOn(analyzer, "_queryVirustotal").mockResolvedValue([expectedResult, true]);
+
+			const uploadPromise = analyzer._uploadAndScan(filePath, fileHash);
+			await vi.advanceTimersByTimeAsync(1_000);
+			const uploadResult = await uploadPromise;
+
+			expect(uploadResult).toEqual(expectedResult);
+			expect(querySpy).toHaveBeenCalledWith(fileHash);
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+			expect(fetchMock.mock.calls[0]?.[0]).toBe("https://www.virustotal.com/api/v3/files");
+			expect(fetchMock.mock.calls[0]?.[1]).toEqual(
+				expect.objectContaining({
+					method: "POST",
+					headers: expect.objectContaining({
+						"x-apikey": "test_key",
+						Accept: "application/json",
+					}),
+					body: expect.any(FormData),
+				}),
+			);
+			expect(fetchMock.mock.calls[1]?.[0]).toBe("https://www.virustotal.com/api/v3/analyses/analysis-123");
+		} finally {
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
 	});
 });

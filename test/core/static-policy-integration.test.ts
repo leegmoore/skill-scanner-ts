@@ -80,7 +80,7 @@ describe("static analyzer policy integration", () => {
 		try {
 			const skillDir = join(tempRoot, "skill");
 			mkdirSync(skillDir, { recursive: true });
-			const pngFile = makeSkillFile(skillDir, "logo.png", "\u0089PNG\r\n\u001a\n" + "\0".repeat(32), "binary");
+			const pngFile = makeSkillFile(skillDir, "logo.png", `\u0089PNG\r\n\u001a\n${"\0".repeat(32)}`, "binary");
 			const skill = createSkill(tempRoot, [pngFile]);
 
 			const policy = ScanPolicy.default();
@@ -99,7 +99,7 @@ describe("static analyzer policy integration", () => {
 		try {
 			const skillDir = join(tempRoot, "skill");
 			mkdirSync(skillDir, { recursive: true });
-			const zipFile = makeSkillFile(skillDir, "payload.zip", "PK\u0005\u0006" + "\0".repeat(18), "binary");
+			const zipFile = makeSkillFile(skillDir, "payload.zip", `PK\u0005\u0006${"\0".repeat(18)}`, "binary");
 			const skill = createSkill(tempRoot, [zipFile]);
 
 			const policy = ScanPolicy.default();

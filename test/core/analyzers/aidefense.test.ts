@@ -200,12 +200,9 @@ describe("AIDefenseAnalyzer request and finding flow", () => {
 		await expect(forbidden._makeApiRequest({ messages: [] }, "/inspect/chat")).rejects.toThrow(/access denied/i);
 	});
 
-	test("sync analyze wrapper triggers async analysis", () => {
+	test("sync analyze wrapper throws for async analyzer", () => {
 		const analyzer = new AIDefenseAnalyzer({ apiKey: "test-key" });
-		const spy = vi.spyOn(analyzer, "analyzeAsync").mockResolvedValue([]);
-		const findings = analyzer.analyze(createSkill());
-		expect(findings).toEqual([]);
-		expect(spy).toHaveBeenCalledTimes(1);
+		expect(() => analyzer.analyze(createSkill())).toThrow("Use analyzeAsync() for async analyzers");
 	});
 });
 

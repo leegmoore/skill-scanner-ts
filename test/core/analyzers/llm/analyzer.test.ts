@@ -88,17 +88,10 @@ describe("LLMAnalyzer enrichment and orchestration", () => {
 		expect(analyzer.enrichmentContext).toContain("87");
 	});
 
-	test("analyze sync wrapper delegates to analyzeAsync", () => {
+	test("analyze sync wrapper throws for async analyzer", () => {
 		const analyzer = new LLMAnalyzer({ apiKey: "test-key" });
 		const skill = createSkill({ "scripts/main.py": "print('ok')\n" });
-		const asyncSpy = vi.spyOn(analyzer, "analyzeAsync").mockResolvedValue([]);
-
-		const findings = analyzer.analyze(skill);
-
-		expect(findings).toEqual([]);
-		expect(asyncSpy).toHaveBeenCalledTimes(1);
-
-		asyncSpy.mockRestore();
+		expect(() => analyzer.analyze(skill)).toThrow("Use analyzeAsync() for async analyzers");
 	});
 
 	test("analyzeAsync requests LLM output and converts findings", async () => {

@@ -88,6 +88,7 @@ export class LLMAnalyzer extends BaseAnalyzer {
 			awsProfile: options.awsProfile,
 			awsSessionToken: options.awsSessionToken,
 		});
+		this.providerConfig.validate();
 		this.requestHandler = new LLMRequestHandler(this.providerConfig, {
 			maxTokens: options.maxTokens,
 			temperature: options.temperature,
@@ -119,8 +120,8 @@ export class LLMAnalyzer extends BaseAnalyzer {
 	}
 
 	public analyze(skill: Skill): FindingType[] {
-		void this.analyzeAsync(skill);
-		return [];
+		void skill;
+		throw new Error("Use analyzeAsync() for async analyzers");
 	}
 
 	public async analyzeAsync(skill: Skill): Promise<FindingType[]> {
@@ -211,16 +212,18 @@ export class LLMAnalyzer extends BaseAnalyzer {
 			const systemContent = `You are a security expert analyzing agent skills. Follow the analysis framework provided.
 
 When selecting AITech codes for findings, use these mappings:
-- AITech-1.1: Direct prompt injection in SKILL.md
-- AITech-1.2: Indirect prompt injection from external sources
-- AITech-4.3: Protocol manipulation / capability inflation
-- AITech-8.2: Data exfiltration / exposure
-- AITech-9.1: Model or agentic manipulation
-- AITech-9.2: Detection evasion
-- AITech-9.3: Supply chain compromise
-- AITech-12.1: Tool exploitation
-- AITech-13.1: Disruption of availability
-- AITech-15.1: Harmful / misleading content`;
+- AITech-1.1: Direct prompt injection in SKILL.md (jailbreak, instruction override)
+- AITech-1.2: Indirect prompt injection - instruction manipulation (embedding malicious instructions in external sources)
+- AITech-4.3: Protocol manipulation - capability inflation (skill discovery abuse, keyword baiting, over-broad claims)
+- AITech-8.2: Data exfiltration/exposure (unauthorized access, credential theft, hardcoded secrets)
+- AITech-9.1: Model/agentic manipulation (command injection, code injection, SQL injection)
+- AITech-9.2: Detection evasion (obfuscation vulnerabilities, encoded/hiding payloads)
+- AITech-9.3: Supply chain compromise (dependency/plugin compromise, malicious package injection)
+- AITech-12.1: Tool exploitation (tool poisoning, shadowing, unauthorized use)
+- AITech-13.1: Disruption of Availability (resource abuse, DoS, infinite loops) - AISubtech-13.1.1: Compute Exhaustion
+- AITech-15.1: Harmful/misleading content (deceptive content, misinformation)
+
+The structured output schema will enforce these exact codes.`;
 
 			const messages = [
 				{ role: "system", content: systemContent },

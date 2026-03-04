@@ -40,7 +40,7 @@ export class AlignmentPromptBuilder {
 	}
 
 	public buildPrompt(_funcContext: SkillFunctionContext, _skillDescription: string | null = null): string {
-		const randomId = randomBytes(16).toString("hex");
+		const randomId = this._generateDelimiterId();
 		const startTag = `<!---UNTRUSTED_INPUT_START_${randomId}--->`;
 		const endTag = `<!---UNTRUSTED_INPUT_END_${randomId}--->`;
 		const docstring = _funcContext.docstring ?? "No docstring provided";
@@ -99,10 +99,10 @@ export class AlignmentPromptBuilder {
 				if (reachesCalls.length > 0) {
 					contentParts.push(`  Reaches function calls: ${reachesCalls.slice(0, this.maxReachesCalls).join(", ")}\n`);
 				}
-				if (Boolean(flow.reaches_external)) {
+				if (flow.reaches_external) {
 					contentParts.push("  [WARNING] REACHES EXTERNAL OPERATIONS (file/network/subprocess)\n");
 				}
-				if (Boolean(flow.reaches_returns)) {
+				if (flow.reaches_returns) {
 					contentParts.push("  Returns to caller\n");
 				}
 			}
@@ -118,18 +118,22 @@ export class AlignmentPromptBuilder {
 		if (_funcContext.functionCalls.length > 0) {
 			contentParts.push(`\n**FUNCTION CALLS (${String(_funcContext.functionCalls.length)} total):**\n`);
 			for (const call of _funcContext.functionCalls.slice(0, this.maxFunctionCalls)) {
-				contentParts.push(
-					`  Line ${String(asNumber(call.line, 0))}: ${asString(call.name, "unknown")}(${asStringArray(call.args).join(", ")})\n`,
-				);
+				try {
+					contentParts.push(
+						`  Line ${String(asNumber(call.line, 0))}: ${asString(call.name, "unknown")}(${asStringArray(call.args).join(", ")})\n`,
+					);
+				} catch {}
 			}
 		}
 
 		if (_funcContext.assignments.length > 0) {
 			contentParts.push(`\n**ASSIGNMENTS (${String(_funcContext.assignments.length)} total):**\n`);
 			for (const assignment of _funcContext.assignments.slice(0, this.maxAssignments)) {
-				contentParts.push(
-					`  Line ${String(asNumber(assignment.line, 0))}: ${asString(assignment.variable, "unknown")} = ${asString(assignment.value, "unknown")}\n`,
-				);
+				try {
+					contentParts.push(
+						`  Line ${String(asNumber(assignment.line, 0))}: ${asString(assignment.variable, "unknown")} = ${asString(assignment.value, "unknown")}\n`,
+					);
+				} catch {}
 			}
 		}
 
@@ -222,7 +226,7 @@ export class AlignmentPromptBuilder {
 				contentParts.push(
 					`  Line ${String(asNumber(handler.line, 0))}: except ${asString(handler.exception_type, "Exception")}`,
 				);
-				if (Boolean(handler.is_silent)) {
+				if (handler.is_silent) {
 					contentParts.push(" ([WARNING] SILENT - just 'pass')\n");
 				} else {
 					contentParts.push("\n");
@@ -259,6 +263,11 @@ export class AlignmentPromptBuilder {
 		}
 
 		const analysisContent = contentParts.join("");
+		if (analysisContent.includes(startTag) || analysisContent.includes(endTag)) {
+			console.warn(
+				`Potential prompt injection detected in function ${_funcContext.name}: Input contains delimiter tags`,
+			);
+		}
 		return `${this.template}\n\n${startTag}\n${analysisContent}\n${endTag}`.trim();
 	}
 
@@ -281,6 +290,10 @@ export class AlignmentPromptBuilder {
 
 	public _load_template(): string {
 		return this._loadTemplate();
+	}
+
+	public _generateDelimiterId(): string {
+		return randomBytes(16).toString("hex");
 	}
 
 	public _getEmbeddedPrompt(): string {

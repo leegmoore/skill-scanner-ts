@@ -161,8 +161,8 @@ export class AIDefenseAnalyzer extends BaseAnalyzer {
 	}
 
 	public analyze(_skill: Skill): FindingType[] {
-		void this.analyzeAsync(_skill);
-		return [];
+		void _skill;
+		throw new Error("Use analyzeAsync() for async analyzers");
 	}
 
 	public async analyzeAsync(_skill: Skill): Promise<FindingType[]> {
@@ -510,7 +510,6 @@ export class AIDefenseAnalyzer extends BaseAnalyzer {
 				}
 				if (attempt < this.maxRetries - 1) {
 					await sleep(1000);
-					continue;
 				}
 			}
 		}

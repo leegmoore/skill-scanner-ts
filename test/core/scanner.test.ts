@@ -1,8 +1,9 @@
 import { join, resolve } from "node:path";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { BaseAnalyzer } from "../../src/core/analyzers/base.js";
+import { CrossSkillScanner } from "../../src/core/analyzers/cross-skill.js";
 import {
 	SkillScanner,
 	scanDirectory as convenienceScanDirectory,
@@ -25,6 +26,23 @@ class StubAnalyzer extends BaseAnalyzer {
 	}
 
 	public analyze(_skill: Skill): Finding[] {
+		return [...this.findings];
+	}
+}
+
+class AsyncOnlyAnalyzer extends BaseAnalyzer {
+	private readonly findings: Finding[];
+
+	public constructor(findings: Finding[], policy: ScanPolicy = ScanPolicy.default()) {
+		super("async_only", policy);
+		this.findings = findings;
+	}
+
+	public analyze(_skill: Skill): Finding[] {
+		throw new Error("sync analyze should not run");
+	}
+
+	public async analyzeAsync(_skill: Skill): Promise<Finding[]> {
 		return [...this.findings];
 	}
 }
@@ -152,6 +170,46 @@ describe("SkillScanner basic scanning", () => {
 
 		const staticFindings = findings.filter((finding) => finding.analyzer === "static");
 		expect(staticFindings.length).toBeGreaterThan(0);
+	});
+
+	test("runs analyzeAsync for async analyzers via scanner dispatch", async () => {
+		const asyncFinding = makeFinding({
+			ruleId: "ASYNC_RULE",
+			category: "policy_violation",
+			severity: "LOW",
+			filePath: "SKILL.md",
+			analyzer: "async_only",
+		});
+		const scanner = new SkillScanner({
+			analyzers: [new AsyncOnlyAnalyzer([asyncFinding])],
+		});
+
+		const result = await scanner.scanSkill(SAFE_SKILL_DIR);
+		expect(result.findings.some((finding) => finding.ruleId === "ASYNC_RULE")).toBe(true);
+	});
+
+	test("scanDirectory tolerates cross-skill overlap/check failures", async () => {
+		const scanner = new SkillScanner({
+			analyzers: [new StubAnalyzer("stub", [])],
+		});
+		const overlapSpy = vi.spyOn(
+			scanner as unknown as { _checkDescriptionOverlap: (skills: Skill[]) => Finding[] },
+			"_checkDescriptionOverlap",
+		);
+		overlapSpy.mockImplementation(() => {
+			throw new Error("overlap failed");
+		});
+		const crossSpy = vi.spyOn(CrossSkillScanner.prototype, "analyzeSkillSet");
+		crossSpy.mockImplementation(() => {
+			throw new Error("cross failed");
+		});
+
+		const report = await scanner.scanDirectory(EXAMPLE_SKILLS_DIR, { recursive: true, checkOverlap: true });
+
+		expect(report.totalSkillsScanned).toBeGreaterThanOrEqual(2);
+		expect(report.crossSkillFindings).toHaveLength(0);
+		overlapSpy.mockRestore();
+		crossSpy.mockRestore();
 	});
 });
 

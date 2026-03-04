@@ -888,8 +888,14 @@ export class SkillScanner {
 		}
 
 		if ((options.checkOverlap ?? false) && loadedSkills.length > 1) {
-			const overlapFindings = this._checkDescriptionOverlap(loadedSkills);
-			const crossSkillFindings = new CrossSkillScanner().analyzeSkillSet(loadedSkills);
+			let overlapFindings: Finding[] = [];
+			let crossSkillFindings: Finding[] = [];
+			try {
+				overlapFindings = this._checkDescriptionOverlap(loadedSkills);
+			} catch {}
+			try {
+				crossSkillFindings = new CrossSkillScanner().analyzeSkillSet(loadedSkills);
+			} catch {}
 			if (overlapFindings.length > 0 || crossSkillFindings.length > 0) {
 				report.addCrossSkillFindings([...overlapFindings, ...crossSkillFindings]);
 			}

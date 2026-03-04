@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { extname } from "node:path";
+import { basename, extname } from "node:path";
 
 import { Finding } from "../../types/models.js";
 import type { Finding as FindingType } from "../../types/models.js";
@@ -11,6 +11,27 @@ export interface VirusTotalAnalyzerOptions {
 	apiKey?: string | null;
 	enabled?: boolean;
 	uploadFiles?: boolean;
+	requestTimeoutSeconds?: number;
+	analysisPollIntervalSeconds?: number;
+	analysisPollTimeoutSeconds?: number;
+}
+
+interface VirusTotalHttpResponse {
+	status?: number;
+	statusCode?: number;
+	json?: () => Promise<unknown> | unknown;
+}
+
+interface VirusTotalHttpClient {
+	get: (url: string, options?: { timeout?: number }) => Promise<VirusTotalHttpResponse>;
+	post: (
+		url: string,
+		options?: {
+			timeout?: number;
+			body?: unknown;
+			headers?: Record<string, string>;
+		},
+	) => Promise<VirusTotalHttpResponse>;
 }
 
 export class VirusTotalAnalyzer extends BaseAnalyzer {
@@ -106,7 +127,10 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 	public readonly uploadFiles: boolean;
 	public validatedBinaryFiles: string[];
 	public readonly baseUrl: string;
-	public session: unknown;
+	public readonly requestTimeoutSeconds: number;
+	public readonly analysisPollIntervalSeconds: number;
+	public readonly analysisPollTimeoutSeconds: number;
+	public session: VirusTotalHttpClient | null;
 
 	public constructor(options: VirusTotalAnalyzerOptions = {}) {
 		super("virustotal_analyzer");
@@ -115,10 +139,18 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 		this.uploadFiles = options.uploadFiles ?? false;
 		this.validatedBinaryFiles = [];
 		this.baseUrl = "https://www.virustotal.com/api/v3";
+		this.requestTimeoutSeconds = options.requestTimeoutSeconds ?? 10;
+		this.analysisPollIntervalSeconds = options.analysisPollIntervalSeconds ?? 10;
+		this.analysisPollTimeoutSeconds = options.analysisPollTimeoutSeconds ?? 60;
 		this.session = null;
 	}
 
 	public analyze(_skill: Skill): FindingType[] {
+		void _skill;
+		throw new Error("Use analyzeAsync() for async analyzers");
+	}
+
+	public async analyzeAsync(_skill: Skill): Promise<FindingType[]> {
 		if (!this.enabled) {
 			return [];
 		}
@@ -130,7 +162,7 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 		for (const skillFile of binaryFiles) {
 			try {
 				const fileHash = this._calculateSha256(skillFile.path);
-				const [vtResult, hashFound] = this._queryVirustotal(fileHash);
+				const [vtResult, hashFound] = await this._queryVirustotal(fileHash);
 
 				if (hashFound && vtResult !== null) {
 					const total = this.asNumber(vtResult.total_engines);
@@ -143,7 +175,7 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 						validatedFiles.push(skillFile.relativePath);
 					}
 				} else if (this.uploadFiles) {
-					const uploadedResult = this._uploadAndScan(skillFile.path, fileHash);
+					const uploadedResult = await this._uploadAndScan(skillFile.path, fileHash);
 					if (uploadedResult) {
 						if (this.asNumber(uploadedResult.malicious) > 0) {
 							findings.push(this._createFinding(skillFile, fileHash, uploadedResult));
@@ -157,6 +189,10 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 
 		this.validatedBinaryFiles = validatedFiles;
 		return findings;
+	}
+
+	public async analyze_async(_skill: Skill): Promise<FindingType[]> {
+		return this.analyzeAsync(_skill);
 	}
 
 	public _isBinaryFile(_filePath: string): boolean {
@@ -183,24 +219,14 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 		return this._calculateSha256(_filePath);
 	}
 
-	public _queryVirustotal(_fileHash: string): [Record<string, unknown> | null, boolean] {
-		const session = this.session as {
-			get?: (
-				url: string,
-				options?: Record<string, unknown>,
-			) => {
-				status?: number;
-				statusCode?: number;
-				json?: () => Record<string, unknown>;
-			};
-		} | null;
-
-		if (!session?.get) {
+	public async _queryVirustotal(_fileHash: string): Promise<[Record<string, unknown> | null, boolean]> {
+		const session = this._getSession();
+		if (!session) {
 			return [null, false];
 		}
 
 		try {
-			const response = session.get(`${this.baseUrl}/files/${_fileHash}`, { timeout: 10 });
+			const response = await session.get(`${this.baseUrl}/files/${_fileHash}`, { timeout: this.requestTimeoutSeconds });
 			const statusCode = response.status ?? response.statusCode ?? 0;
 			if (statusCode === 404) {
 				return [null, false];
@@ -210,7 +236,7 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 				return [null, false];
 			}
 
-			const payload = response.json?.() ?? {};
+			const payload = await this._readResponseJson(response);
 			const data = this.asRecord(payload.data);
 			const attributes = this.asRecord(data.attributes);
 			const stats = this.asRecord(attributes.last_analysis_stats);
@@ -239,17 +265,72 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 		}
 	}
 
-	public _query_virustotal(_fileHash: string): [Record<string, unknown> | null, boolean] {
+	public async _query_virustotal(_fileHash: string): Promise<[Record<string, unknown> | null, boolean]> {
 		return this._queryVirustotal(_fileHash);
 	}
 
-	public _uploadAndScan(_filePath: string, _fileHash: string): Record<string, unknown> | null {
-		void _filePath;
-		void _fileHash;
-		return null;
+	public async _uploadAndScan(_filePath: string, _fileHash: string): Promise<Record<string, unknown> | null> {
+		const session = this._getSession();
+		if (!session) {
+			return null;
+		}
+
+		try {
+			const fileBytes = readFileSync(_filePath);
+			if (fileBytes.byteLength > 32 * 1024 * 1024) {
+				return null;
+			}
+
+			const formData = new FormData();
+			formData.append("file", new Blob([fileBytes]), basename(_filePath));
+
+			const uploadResponse = await session.post(`${this.baseUrl}/files`, {
+				timeout: 60,
+				body: formData,
+			});
+			const uploadStatus = uploadResponse.status ?? uploadResponse.statusCode ?? 0;
+			if (uploadStatus !== 200) {
+				return null;
+			}
+
+			const uploadPayload = await this._readResponseJson(uploadResponse);
+			const analysisId = this.asString(this.asRecord(uploadPayload.data).id);
+			if (analysisId.length === 0) {
+				return null;
+			}
+
+			const pollIntervalSeconds = Math.max(1, this.analysisPollIntervalSeconds);
+			const maxAttempts = Math.max(1, Math.ceil(this.analysisPollTimeoutSeconds / pollIntervalSeconds));
+			for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+				await sleep(pollIntervalSeconds * 1000);
+
+				const analysisResponse = await session.get(`${this.baseUrl}/analyses/${analysisId}`, {
+					timeout: this.requestTimeoutSeconds,
+				});
+				const analysisStatus = analysisResponse.status ?? analysisResponse.statusCode ?? 0;
+				if (analysisStatus !== 200) {
+					continue;
+				}
+
+				const analysisPayload = await this._readResponseJson(analysisResponse);
+				const attributes = this.asRecord(this.asRecord(analysisPayload.data).attributes);
+				const status = this.asString(attributes.status);
+				if (status === "completed") {
+					const [result] = await this._queryVirustotal(_fileHash);
+					if (result && this.asNumber(result.total_engines) > 0) {
+						return result;
+					}
+				}
+			}
+
+			const [result] = await this._queryVirustotal(_fileHash);
+			return result;
+		} catch {
+			return null;
+		}
 	}
 
-	public _upload_and_scan(_filePath: string, _fileHash: string): Record<string, unknown> | null {
+	public async _upload_and_scan(_filePath: string, _fileHash: string): Promise<Record<string, unknown> | null> {
 		return this._uploadAndScan(_filePath, _fileHash);
 	}
 
@@ -301,4 +382,96 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 	private asNumber(value: unknown): number {
 		return typeof value === "number" ? value : 0;
 	}
+
+	private asString(value: unknown): string {
+		return typeof value === "string" ? value : "";
+	}
+
+	private async _readResponseJson(response: VirusTotalHttpResponse): Promise<Record<string, unknown>> {
+		try {
+			if (typeof response.json !== "function") {
+				return {};
+			}
+			const payload = await Promise.resolve(response.json());
+			return this.asRecord(payload);
+		} catch {
+			return {};
+		}
+	}
+
+	private _getSession(): VirusTotalHttpClient | null {
+		if (!this.apiKey) {
+			return null;
+		}
+		if (this.session) {
+			return this.session;
+		}
+
+		const defaultHeaders = {
+			"x-apikey": this.apiKey,
+			Accept: "application/json",
+		};
+
+		this.session = {
+			get: async (url, options = {}) => {
+				const response = await this._fetchWithTimeout(url, {
+					method: "GET",
+					headers: defaultHeaders,
+					timeout: options.timeout,
+				});
+				return {
+					status: response.status,
+					statusCode: response.status,
+					json: async () => response.json(),
+				};
+			},
+			post: async (url, options = {}) => {
+				const response = await this._fetchWithTimeout(url, {
+					method: "POST",
+					headers: { ...defaultHeaders, ...(options.headers ?? {}) },
+					timeout: options.timeout,
+					body: options.body ?? null,
+				});
+				return {
+					status: response.status,
+					statusCode: response.status,
+					json: async () => response.json(),
+				};
+			},
+		};
+		return this.session;
+	}
+
+	private async _fetchWithTimeout(
+		url: string,
+		options: {
+			method: "GET" | "POST";
+			headers: Record<string, string>;
+			timeout?: number;
+			body?: unknown;
+		},
+	): Promise<Response> {
+		const controller = new AbortController();
+		const timeoutSeconds = options.timeout ?? this.requestTimeoutSeconds;
+		const timeoutHandle = setTimeout(() => {
+			controller.abort();
+		}, timeoutSeconds * 1000);
+
+		try {
+			return await fetch(url, {
+				method: options.method,
+				headers: options.headers,
+				body: (options.body ?? undefined) as never,
+				signal: controller.signal,
+			});
+		} finally {
+			clearTimeout(timeoutHandle);
+		}
+	}
+}
+
+function sleep(milliseconds: number): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, milliseconds);
+	});
 }

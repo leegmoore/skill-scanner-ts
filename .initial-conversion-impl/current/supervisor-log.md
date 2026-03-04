@@ -56,3 +56,32 @@
 
 **Actions taken:** Reviewed D-028–D-031, verified test state.
 **Decision:** Continue — kick off Batch 3 for Stage 4C (scanner orchestrator).
+
+## Review: Phase 4 Batch 3 (Turns 38–40)
+
+**Trajectory:** Excellent — Stage 4C complete in 3 turns. Phase 4 DONE. Guardrail held.
+
+**What got done:**
+- Turn 38: Stage 4C skeleton — SkillScanner + AnalyzerFactory with async-first APIs, snake_case parity wrappers, full export wiring. Compile green.
+- Turn 39: Stage 4C tests (Red) — ported 5 test suites: analyzer-factory, scanner, scanner.integration, scanner.policy-integration, static-policy-integration. 34 failing on stubs, 5 passing (static-policy).
+- Turn 40: Stage 4C implementation (Green) — AnalyzerFactory with policy-gated core/optional construction. SkillScanner with full end-to-end flow: async analyzer dispatch, two-phase LLM/meta orchestration, enrichment pipeline, content-input virtual skill, directory scan with cross-skill analysis, dedupe/cooccurrence/fingerprint normalization. All tests pass.
+
+**By the numbers:** 50 test files, 680 tests, all green. +39 from Batch 2 baseline.
+
+**New decisions:** D-032 (async-first scanner/factory skeleton with snake_case wrappers), D-033 (scanner dispatches through async hooks while preserving sync BaseAnalyzer compatibility). Both close the known async gap cleanly.
+
+**No open questions.**
+
+**Phase 4 Summary:**
+- 11 implementor turns total (Turns 30–40)
+- Test growth: 539 → 680 (+141 tests)
+- New test files: 14 (4 LLM, 5 meta/cross-skill/VT/aidefense/alignment, 5 scanner/factory/integration)
+- New source modules: ~20 (LLM sub-modules, meta, cross-skill, VT, aidefense, alignment tree, scanner, factory)
+- New decisions: D-027 through D-033
+- All 3 stages complete: 4A (LLM analyzer), 4B (meta/cross-skill/cloud/alignment), 4C (scanner orchestrator)
+
+**Notable:** The full SDK is now functional — `SkillScanner.scanSkill()` works end-to-end. The async dispatch pattern (D-033) cleanly resolves the sync/async tension that accumulated through D-026/D-028/D-030.
+
+**Issues:** None. Pre-existing Biome info-level advisories in alignment/aidefense (non-blocking).
+
+**Decision:** Phase 4 COMPLETE. Report to human for phase boundary review before Phase 5.

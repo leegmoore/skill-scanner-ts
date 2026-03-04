@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -221,5 +221,64 @@ describe("SkillLoader", () => {
 		} finally {
 			rmSync(tempRoot, { recursive: true, force: true });
 		}
+	});
+
+	test("blocks symlink traversal outside skill root during file discovery", () => {
+		const tempRoot = createTempDir("loader-symlink-traversal");
+		const skillDir = join(tempRoot, "skill");
+		const outsideFile = join(tempRoot, "secret.txt");
+		mkdirSync(skillDir, { recursive: true });
+
+		writeFileSync(
+			join(skillDir, "SKILL.md"),
+			["---", "name: symlink-skill", "description: Symlink traversal test skill", "---", "", "# Skill"].join("\n"),
+			"utf-8",
+		);
+		writeFileSync(outsideFile, "secret data\n", "utf-8");
+		symlinkSync(outsideFile, join(skillDir, "linked.txt"));
+
+		try {
+			const loader = new SkillLoader();
+			const files = loader._discoverFiles(skillDir);
+			const relPaths = new Set(files.map((file) => file.relativePath));
+
+			expect(relPaths.has("linked.txt")).toBe(false);
+		} finally {
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
+	});
+
+	test("maxFileSizeBytes constructor option is applied", () => {
+		const loader = new SkillLoader({ maxFileSizeBytes: 1_024 });
+		expect(loader.maxFileSizeBytes).toBe(1_024);
+	});
+
+	test("maxFileSizeMb constructor option is used when bytes are not set", () => {
+		const loader = new SkillLoader({ maxFileSizeMb: 5 });
+		expect(loader.maxFileSizeBytes).toBe(5 * 1024 * 1024);
+	});
+
+	test("maxFileSizeBytes takes precedence over maxFileSizeMb", () => {
+		const loader = new SkillLoader({ maxFileSizeMb: 5, maxFileSizeBytes: 999 });
+		expect(loader.maxFileSizeBytes).toBe(999);
+	});
+
+	test("extractReferencesFromFile excludes stdlib and known third-party modules", () => {
+		const loader = new SkillLoader();
+		const refs = loader.extractReferencesFromFile(
+			"scripts/main.py",
+			[
+				"from os import getenv",
+				"from requests import get",
+				"from custom_mod import run",
+				"from .local_helper import parse",
+				"",
+			].join("\n"),
+		);
+
+		expect(refs).toContain("custom_mod.py");
+		expect(refs).toContain("local_helper.py");
+		expect(refs).not.toContain("os.py");
+		expect(refs).not.toContain("requests.py");
 	});
 });

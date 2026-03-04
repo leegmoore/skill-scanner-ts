@@ -155,6 +155,15 @@ describe("Finding model", () => {
 });
 
 describe("ScanResult model", () => {
+	test("default timestamp is UTC ISO-8601", () => {
+		const result = new ScanResult({
+			skillName: "utc-skill",
+			skillDirectory: "/tmp/utc-skill",
+		});
+
+		expect(result.timestamp.endsWith("Z")).toBe(true);
+	});
+
 	test("toDict includes analyzers_failed when populated", () => {
 		const result = new ScanResult({
 			skillName: "analyzer-failure",
@@ -240,6 +249,11 @@ describe("ScanResult model", () => {
 });
 
 describe("Report model", () => {
+	test("default timestamp is UTC ISO-8601", () => {
+		const report = new Report();
+		expect(report.timestamp.endsWith("Z")).toBe(true);
+	});
+
 	test("addScanResult updates all counters", () => {
 		const safeResult = new ScanResult({
 			skillName: "safe",
@@ -294,5 +308,21 @@ describe("Report model", () => {
 			info: 1,
 		});
 		expect(summary.timestamp).toBe("2026-01-05T11:00:00");
+	});
+
+	test("cross-skill findings are tracked separately from per-skill results", () => {
+		const report = new Report();
+		const safeResult = new ScanResult({
+			skillName: "safe",
+			skillDirectory: "/tmp/safe",
+			findings: [],
+		});
+		report.addScanResult(safeResult);
+		report.addCrossSkillFindings([mkFinding("cross_1", "HIGH", "transitive_trust_abuse")]);
+
+		const payload = asRecord(report.toDict());
+		expect(payload).toHaveProperty("cross_skill_findings");
+		expect((payload.cross_skill_findings as unknown[]).length).toBe(1);
+		expect(report.scanResults[0]?.findings.length).toBe(0);
 	});
 });

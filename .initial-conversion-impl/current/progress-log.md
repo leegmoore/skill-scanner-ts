@@ -11,14 +11,14 @@
 - [x] (Turn 44) Stage 5C fixture scaffolding: copied parity skill fixtures into `test/fixtures/skills/parity/{safe,malicious}/...` from Python evals (excluding `_expected.json`) and added baseline-loading harness fixture `test/fixtures/parity/python-baselines/sample-scan.json`.
 - [x] (Turn 45) Stage 5C regression tests (Red→Green): ported high-value `test_e2e.py` CLI policy coverage + `test_robustness_features.py` loader/report/scanner coverage into `test/cli/policy-e2e.test.ts` and `test/core/robustness-features.test.ts`; validated full `bun run verify` remains green (746 tests passing).
 - [x] (Turn 46) Stage 5C issue-fix regressions (Red→Green): ported runtime slices from `test_issue_fixes.py` and CLI/config slices from `test_cli_tui_api_fixes.py` into existing TS suites (`test/core/analyzers/meta.test.ts`, `test/core/scanner.test.ts`, `test/types/models.test.ts`, `test/core/analyzers/llm/analyzer.test.ts`, `test/core/analyzer-factory.test.ts`, `test/cli/commands.test.ts`), then implemented warning parity behavior in `src/core/analyzers/meta.ts` and `src/core/scanner.ts`; full `bun run verify` passed (757 tests).
+- [x] (Turn 47) Stage 5C bug-fix runtime regressions (Red→Green): ported remaining high-value runtime slices from `test_bug_fixes.py` into TS suites (`test/core/loader.test.ts`, `test/policy/policy-knobs.test.ts`, `test/core/command-safety.test.ts`, `test/rules/yara-scanner.test.ts`, `test/types/models.test.ts`) and added focused helper coverage (`test/checks/helpers.test.ts`, `test/utils/file-utils.test.ts`); validated full `bun run verify` passed (776 tests).
 
 ## In Progress
-- [ ] Stage 5C tests: port remaining `test_bug_fixes.py` runtime slices that are not source-text assertions and verify they map to current TS behavior
+- [ ] Stage 5C parity baseline decision: resolve Q-001 on synthetic vs real Python baselines (`yara_x` missing locally)
 
 ## Up Next
-- [ ] Stage 5C tests (Red): port remaining `test_bug_fixes.py` runtime checks that still add value (for example loader/file-size/file-type and policy threshold regressions) while skipping Python source-text inspection tests
 - [ ] Stage 5C parity: decide whether to keep synthetic Python baseline fixture or generate real Python baselines once `yara_x` environment is available (Q-001 still open)
-- [ ] Stage 5C implementation (Green): resolve parity gaps found by new Stage 5C regression tests
+- [ ] Stage 5C closure: if real baselines are required, generate/load them and rerun parity harness; otherwise document synthetic-baseline acceptance and finalize
 
 ## Notes to Self
 - IMPORTANT: User wants clean SDK with thin CLI mapped to it (ccs-cloner pattern)
@@ -64,13 +64,23 @@
 - Runtime changes for Turn 46:
 - `MetaAnalyzer.analyze()` emits a direct-use warning via `console.warn(...)` and preserves backward-compatible `[]` return.
 - `SkillScanner` constructor now warns once when `meta_analyzer` is present in explicitly provided analyzer lists.
+- New Stage 5C regression ports in Turn 47:
+- `test/core/loader.test.ts` now covers symlink traversal blocking, loader size-option precedence (`maxFileSizeBytes` vs `maxFileSizeMb`), and stdlib/third-party import filtering in `extractReferencesFromFile`.
+- `test/policy/policy-knobs.test.ts` now asserts strict/permissive numeric knob parity (`maxYaraScanFileSizeBytes`, `maxLoaderFileSizeBytes`, `maxRegexPatternLength`) and YAML round-trip persistence for these knobs.
+- `test/core/command-safety.test.ts` now asserts regex ReDoS guards for too-long policy patterns and `maxRegexPatternLength` enforcement on `dangerousArgPatterns`.
+- `test/rules/yara-scanner.test.ts` now asserts `_scanFileBinary` skips files above `maxScanFileSize`.
+- `test/types/models.test.ts` now asserts default UTC ISO timestamps and dedicated `cross_skill_findings` serialization behavior.
+- Added focused new suites:
+- `test/checks/helpers.test.ts` for deterministic `generateFindingId` behavior.
+- `test/utils/file-utils.test.ts` for centralized `getFileType` extension mapping parity.
+- Turn 47 runtime status: no production code changes were required; newly ported regression tests passed against existing implementation.
 - Note: gray-matter malformed-frontmatter behavior differs from Python’s YAML parser message shape; strict-failure test asserts failure semantics without overfitting to exact wording.
 - Local environment note: `git add`/`git commit` currently fails in this sandbox with `.git/index.lock: Operation not permitted`, so commit step may need orchestrator-side handling.
 - Parity fixture tree is now under `test/fixtures/skills/parity/` with safe + malicious samples (including eicar binary fixture); `_expected.json` files intentionally excluded from scanned fixture contents.
 - Attempting to run Python CLI for baseline generation currently fails locally due missing Python dependency `yara_x` (`ModuleNotFoundError`), so the new baseline harness currently uses a synthetic Python-style JSON fixture. Revisit real baseline generation once Python env is provisioned.
 
 ## Next Turn Goal
-- Finish Stage 5C by porting any remaining high-value runtime regressions from `test_bug_fixes.py` (non source-text), then close the parity-baseline decision in Q-001 and keep full `bun run verify` green.
+- Close Stage 5C by resolving Q-001 (real Python baselines vs accepted synthetic baseline), then run parity/verify and declare final Phase 5 completion.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

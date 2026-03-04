@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -331,5 +331,29 @@ describe("YaraScanner embedded binary false positive regressions", () => {
 				expect(machoMatches.length).toBe(0);
 			},
 		);
+	});
+});
+
+describe("YaraScanner file-size limits", () => {
+	test("skips binary scanning when file exceeds maxScanFileSize", () => {
+		const tempRoot = mkdtempSync(join(tmpdir(), "yara-max-file-size-"));
+		try {
+			const rulesDir = join(tempRoot, "rules");
+			const largeFile = join(tempRoot, "large.bin");
+			mkdirSync(rulesDir, { recursive: true });
+			writeFileSync(join(tempRoot, "rules", "always.yara"), "rule always_match { condition: true }", "utf-8");
+			writeFileSync(largeFile, Buffer.alloc(200, 0x41));
+
+			const scannerWithLimit = new YaraScanner({ rulesDirectory: rulesDir, maxScanFileSize: 100 });
+			const scannerWithoutLimit = new YaraScanner({ rulesDirectory: rulesDir, maxScanFileSize: 1_024 });
+
+			const skipped = scannerWithLimit._scanFileBinary(largeFile, largeFile);
+			const scanned = scannerWithoutLimit._scanFileBinary(largeFile, largeFile);
+
+			expect(skipped).toEqual([]);
+			expect(scanned.length).toBeGreaterThanOrEqual(1);
+		} finally {
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
 	});
 });

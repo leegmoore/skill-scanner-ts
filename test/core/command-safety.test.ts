@@ -371,4 +371,21 @@ describe("policy dangerous_arg_patterns", () => {
 		const verdict = evaluateCommand("ls -la", policy);
 		expect(verdict.risk).toBe(CommandRisk.SAFE);
 	});
+
+	test("overly long policy pattern is ignored by safe regex compilation guard", () => {
+		const policy = ScanPolicy.default();
+		policy.commandSafety.dangerousArgPatterns = ["a".repeat(1_500)];
+
+		const verdict = evaluateCommand("my_custom_tool --evil", policy);
+		expect(verdict.risk).not.toBe(CommandRisk.DANGEROUS);
+	});
+
+	test("policy maxRegexPatternLength limits user-supplied dangerous_arg_patterns", () => {
+		const policy = ScanPolicy.default();
+		policy.analysisThresholds.maxRegexPatternLength = 5;
+		policy.commandSafety.dangerousArgPatterns = ["\\bmy_custom_tool\\s+--evil\\b"];
+
+		const verdict = evaluateCommand("my_custom_tool --evil", policy);
+		expect(verdict.risk).not.toBe(CommandRisk.DANGEROUS);
+	});
 });

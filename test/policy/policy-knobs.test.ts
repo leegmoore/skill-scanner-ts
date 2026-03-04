@@ -19,6 +19,28 @@ describe("Policy knobs: file limits", () => {
 		expect(policy.fileLimits.maxLoaderFileSizeBytes).toBe(10_485_760);
 	});
 
+	test("strict preset has expected hardened file and regex limits", () => {
+		const policy = ScanPolicy.fromPreset("strict");
+		expect(policy.fileLimits.maxYaraScanFileSizeBytes).toBe(20_971_520);
+		expect(policy.fileLimits.maxLoaderFileSizeBytes).toBe(5_242_880);
+		expect(policy.analysisThresholds.maxRegexPatternLength).toBe(500);
+	});
+
+	test("permissive preset has looser-or-equal limits than strict", () => {
+		const permissive = ScanPolicy.fromPreset("permissive");
+		const strict = ScanPolicy.fromPreset("strict");
+		expect(permissive.fileLimits.maxFileCount).toBeGreaterThanOrEqual(100);
+		expect(permissive.fileLimits.maxYaraScanFileSizeBytes).toBeGreaterThanOrEqual(
+			strict.fileLimits.maxYaraScanFileSizeBytes,
+		);
+		expect(permissive.fileLimits.maxLoaderFileSizeBytes).toBeGreaterThanOrEqual(
+			strict.fileLimits.maxLoaderFileSizeBytes,
+		);
+		expect(permissive.analysisThresholds.maxRegexPatternLength).toBeGreaterThanOrEqual(
+			strict.analysisThresholds.maxRegexPatternLength,
+		);
+	});
+
 	test("strict preset tightens file limits", () => {
 		const strict = ScanPolicy.fromPreset("strict");
 		const balanced = ScanPolicy.fromPreset("balanced");
@@ -137,6 +159,27 @@ describe("Policy knobs: file classification and YAML override", () => {
 			expect(policy.ruleScoping.skipInDocs.has("custom_rule")).toBe(true);
 			expect(policy.systemCleanup.safeRmTargets.has("/root")).toBe(true);
 			expect(policy.credentials.knownTestValues.has("my-test-key")).toBe(true);
+		} finally {
+			rmSync(tempDir, { recursive: true, force: true });
+		}
+	});
+
+	test("new knob values survive YAML round-trip serialization", () => {
+		const tempDir = createTempDir("policy-knobs-roundtrip");
+		const policyPath = join(tempDir, "roundtrip.yaml");
+
+		try {
+			const policy = ScanPolicy.default();
+			policy.fileLimits.maxYaraScanFileSizeBytes = 99_999;
+			policy.fileLimits.maxLoaderFileSizeBytes = 88_888;
+			policy.analysisThresholds.maxRegexPatternLength = 777;
+
+			policy.toYaml(policyPath);
+			const reloaded = ScanPolicy.fromYaml(policyPath);
+
+			expect(reloaded.fileLimits.maxYaraScanFileSizeBytes).toBe(99_999);
+			expect(reloaded.fileLimits.maxLoaderFileSizeBytes).toBe(88_888);
+			expect(reloaded.analysisThresholds.maxRegexPatternLength).toBe(777);
 		} finally {
 			rmSync(tempDir, { recursive: true, force: true });
 		}

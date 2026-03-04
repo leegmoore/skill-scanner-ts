@@ -3,9 +3,9 @@
 	"version": "0.1.0",
 	"description": "Security scanner for AI agent skill packages",
 	"type": "module",
-	"main": "dist/index.js",
+	"main": "dist/src/index.js",
 	"bin": {
-		"skill-scanner-ts": "./dist/cli.js"
+		"skill-scanner-ts": "./dist/src/cli.js"
 	},
 	"files": ["dist", "README.md"],
 	"scripts": {

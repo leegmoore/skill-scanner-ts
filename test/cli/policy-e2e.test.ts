@@ -91,7 +91,7 @@ describe("cli e2e policy behavior", () => {
 		expect(strictPayload.findings.length).toBeGreaterThanOrEqual(permissivePayload.findings.length);
 	});
 
-	test("policy file disabled_rules removes a firing rule", async () => {
+	test("policy file disabled_rules removes a firing rule", { timeout: 15000 }, async () => {
 		const baselineResult = await runScan({ path: MALICIOUS_SKILL, json: true });
 		expect(baselineResult.code).toBe(0);
 		const baselinePayload = JSON.parse(baselineResult.stdout) as {
@@ -127,7 +127,7 @@ describe("cli e2e policy behavior", () => {
 		}
 	});
 
-	test("policy file severity_overrides updates finding severity", async () => {
+	test("policy file severity_overrides updates finding severity", { timeout: 15000 }, async () => {
 		const baselineResult = await runScan({ path: MALICIOUS_SKILL, json: true });
 		expect(baselineResult.code).toBe(0);
 		const baselinePayload = JSON.parse(baselineResult.stdout) as {

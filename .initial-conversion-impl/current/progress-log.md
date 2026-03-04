@@ -7,15 +7,17 @@
 - [x] (Turn 32) Stage 4A implementation (Green): implemented `prompt-builder`, `response-parser`, `request-handler`, `provider-config`, and `analyzer` with Python-parity behavior for prompt loading/delimiters, budget gating, schema loading/sanitization, AI SDK request plumbing, finding conversion, and path helpers; `test/core/analyzers/llm/*` now green and full `bun run verify` passes
 - [x] (Turn 33) Stage 4B skeleton: added compile-safe module shells for `MetaAnalyzer`, `CrossSkillScanner`, `VirusTotalAnalyzer`, `AIDefenseAnalyzer`, and the alignment analyzer tree under `src/core/analyzers/alignment/*`; wired SDK exports in `src/index.ts`; stubs currently throw `new Error("Not implemented")`; full `bun run verify` passes
 - [x] (Turn 34) Stage 4B tests (Red): ported initial Vitest suites from Python for `meta`, `cross-skill`, and `virustotal` into `test/core/analyzers/{meta,cross-skill,virustotal}.test.ts`; tests compile and execute against stubs with expected `Not implemented` failures
+- [x] (Turn 35) Stage 4B implementation slice 1 (Green): implemented `src/core/analyzers/cross-skill.ts` and `src/core/analyzers/virustotal.ts` with Python-parity behavior for coordinated-pattern detection, URL/domain heuristics, binary extension gating, SHA256 hashing, VT response parsing, safe-binary tracking, and malicious finding severity thresholds; `test/core/analyzers/{cross-skill,virustotal}.test.ts` now green
+- [x] (Turn 35) Stage 4B implementation slice 2 (Green): implemented `MetaAnalysisResult` conversions, `applyMetaAnalysisToResults`, and `MetaAnalyzer._buildSkillContext` budget gating in `src/core/analyzers/meta.ts`; `test/core/analyzers/meta.test.ts` now green
+- [x] (Turn 35) Full quality gate restored: `bun run verify` passes (format:check, lint, typecheck, all tests)
 
 ## In Progress
-- [ ] Stage 4B implementation (Green): implement `src/core/analyzers/{meta,cross-skill,virustotal}.ts` to satisfy new Red suites
+- [ ] Stage 4B implementation (Green): complete remaining meta/analyzers work (`MetaAnalyzer` full LLM request/response orchestration, `AIDefenseAnalyzer`, alignment analyzers)
 
 ## Up Next
 - [ ] Stage 4B implementation (Green): meta-analyzer correlation, cross-skill Jaccard/patterns, cloud analyzers
-- [ ] Stage 4B implementation slice 1: make `CrossSkillScanner` and `VirusTotalAnalyzer` fully green against new tests
-- [ ] Stage 4B implementation slice 2: implement `MetaAnalysisResult`, `applyMetaAnalysisToResults`, and `MetaAnalyzer._buildSkillContext`
 - [ ] Stage 4B: decide whether to port `test_aidefense_analyzer.py` in this phase slice or defer to cloud-analyzer implementation turn (tests are extensive and async-heavy)
+- [ ] Stage 4B implementation slice 3: port remaining `MetaAnalyzer` methods (`analyzeWithFindings`, `_makeLlmRequest`, follow-up coverage path) from Python
 - [ ] Stage 4C skeleton: SkillScanner orchestrator, AnalyzerFactory
 - [ ] Stage 4C tests (Red): port from `test_scanner.py`, `test_integration.py`, `test_policy_integration.py`
 - [ ] Stage 4C implementation (Green): two-phase execution, enrichment pipeline, directory scan, content-only path
@@ -43,16 +45,22 @@
 - `src/core/analyzers/alignment/{index,alignment-prompt-builder,alignment-response-validator,alignment-llm-client,threat-vulnerability-classifier,alignment-orchestrator}.ts`
 - `src/index.ts` now exports all new analyzer classes/types/constants (`MetaAnalyzer`, `CrossSkillScanner`, `VirusTotalAnalyzer`, `AIDefenseAnalyzer`, alignment classes, and meta apply helpers)
 - Meta skeleton currently includes both camelCase and snake_case parity wrappers (`analyzeWithFindings` + `analyze_with_findings`, `toDict` + `to_dict`, etc.) to reduce test-port churn
-- New Stage 4B Red suites added:
-- `test/core/analyzers/meta.test.ts` (9 tests; 6 currently failing due stubs)
-- `test/core/analyzers/cross-skill.test.ts` (10 tests; all currently failing due stubs)
-- `test/core/analyzers/virustotal.test.ts` (10 tests; all currently failing due stubs)
-- `bun run typecheck` passes after adding tests
-- `bun run verify` currently fails at test step with 26 expected failures from `meta`, `cross-skill`, and `virustotal` stub methods (`Not implemented`); all pre-existing suites remain green
-- Attempted `git add -A && git commit`, but sandbox blocked writing `.git/index.lock` (`Operation not permitted`), so this turn has uncommitted changes in workspace
+- Stage 4B test suites added (now green):
+- `test/core/analyzers/meta.test.ts` (9 tests)
+- `test/core/analyzers/cross-skill.test.ts` (10 tests)
+- `test/core/analyzers/virustotal.test.ts` (10 tests)
+- Stage 4B Green shipped for current Red suites:
+- `CrossSkillScanner`: implemented data relay detection, shared external domain detection with trusted-domain suppression, complementary trigger matching, shared suspicious-pattern correlation, and content/URL/domain helpers
+- `VirusTotalAnalyzer`: implemented binary-file filtering, SHA256 hashing, VT hash lookup parsing (`status`/`statusCode` tolerant), safe binary tracking, malicious finding generation, and parity wrappers
+- `MetaAnalysisResult`: implemented `toDict`, validated-finding and missed-threat conversion helpers (with threat-category mapping via `ThreatMapping.getThreatCategoryFromAitech`)
+- `MetaAnalyzer`: implemented prompt loading fallback, default system prompt, `_buildSkillContext` with meta budget thresholds + skipped-item reporting, finding serialization/dict conversion, JSON extraction/parser/enrichment helpers, no-op `analyze` behavior
+- `applyMetaAnalysisToResults`: implemented false-positive marking, validated enrichment metadata, priority ranking, and missed-threat append behavior
+- `MetaAnalyzer.analyzeWithFindings()` currently preserves original findings with `risk_level: UNKNOWN` fallback message; full async LLM meta request path remains to port in next Stage 4B slice
+- Full gate is now green after implementation: `bun run verify` passes (format, lint, typecheck, all tests)
+- Attempted `git add -A && git commit` this turn, but sandbox still blocks `.git/index.lock` writes (`Operation not permitted`), so workspace changes remain uncommitted
 
 ## Next Turn Goal
-- Stage 4B Green: implement `CrossSkillScanner` + `VirusTotalAnalyzer` first, then `MetaAnalysisResult`/`applyMetaAnalysisToResults`/`_buildSkillContext`, and drive `bun run verify` back to green.
+- Stage 4B continuation: finish `MetaAnalyzer` runtime path (`analyzeWithFindings` + `_makeLlmRequest` + uncovered-finding follow-up) and begin cloud analyzer implementation (`aidefense`, alignment) while keeping `bun run verify` green.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

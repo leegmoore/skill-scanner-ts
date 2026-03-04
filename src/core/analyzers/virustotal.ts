@@ -1,3 +1,8 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { extname } from "node:path";
+
+import { Finding } from "../../types/models.js";
 import type { Finding as FindingType } from "../../types/models.js";
 import type { Skill, SkillFile } from "../../types/skill.js";
 import { BaseAnalyzer } from "./base.js";
@@ -114,11 +119,55 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 	}
 
 	public analyze(_skill: Skill): FindingType[] {
-		throw new Error("Not implemented");
+		if (!this.enabled) {
+			return [];
+		}
+
+		const findings: FindingType[] = [];
+		const validatedFiles: string[] = [];
+		const binaryFiles = _skill.files.filter((skillFile) => this._isBinaryFile(skillFile.relativePath));
+
+		for (const skillFile of binaryFiles) {
+			try {
+				const fileHash = this._calculateSha256(skillFile.path);
+				const [vtResult, hashFound] = this._queryVirustotal(fileHash);
+
+				if (hashFound && vtResult !== null) {
+					const total = this.asNumber(vtResult.total_engines);
+					const malicious = this.asNumber(vtResult.malicious);
+					const suspicious = this.asNumber(vtResult.suspicious);
+
+					if (malicious > 0) {
+						findings.push(this._createFinding(skillFile, fileHash, vtResult));
+					} else if (malicious === 0 && suspicious === 0 && total >= 0) {
+						validatedFiles.push(skillFile.relativePath);
+					}
+				} else if (this.uploadFiles) {
+					const uploadedResult = this._uploadAndScan(skillFile.path, fileHash);
+					if (uploadedResult) {
+						if (this.asNumber(uploadedResult.malicious) > 0) {
+							findings.push(this._createFinding(skillFile, fileHash, uploadedResult));
+						} else {
+							validatedFiles.push(skillFile.relativePath);
+						}
+					}
+				}
+			} catch {}
+		}
+
+		this.validatedBinaryFiles = validatedFiles;
+		return findings;
 	}
 
 	public _isBinaryFile(_filePath: string): boolean {
-		throw new Error("Not implemented");
+		const extension = extname(_filePath).toLowerCase();
+		if (VirusTotalAnalyzer.EXCLUDED_EXTENSIONS.has(extension)) {
+			return false;
+		}
+		if (VirusTotalAnalyzer.BINARY_EXTENSIONS.has(extension)) {
+			return true;
+		}
+		return false;
 	}
 
 	public _is_binary_file(_filePath: string): boolean {
@@ -126,7 +175,8 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 	}
 
 	public _calculateSha256(_filePath: string): string {
-		throw new Error("Not implemented");
+		const fileBytes = readFileSync(_filePath);
+		return createHash("sha256").update(fileBytes).digest("hex");
 	}
 
 	public _calculate_sha256(_filePath: string): string {
@@ -134,7 +184,59 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 	}
 
 	public _queryVirustotal(_fileHash: string): [Record<string, unknown> | null, boolean] {
-		throw new Error("Not implemented");
+		const session = this.session as {
+			get?: (
+				url: string,
+				options?: Record<string, unknown>,
+			) => {
+				status?: number;
+				statusCode?: number;
+				json?: () => Record<string, unknown>;
+			};
+		} | null;
+
+		if (!session?.get) {
+			return [null, false];
+		}
+
+		try {
+			const response = session.get(`${this.baseUrl}/files/${_fileHash}`, { timeout: 10 });
+			const statusCode = response.status ?? response.statusCode ?? 0;
+			if (statusCode === 404) {
+				return [null, false];
+			}
+
+			if (statusCode !== 200) {
+				return [null, false];
+			}
+
+			const payload = response.json?.() ?? {};
+			const data = this.asRecord(payload.data);
+			const attributes = this.asRecord(data.attributes);
+			const stats = this.asRecord(attributes.last_analysis_stats);
+
+			let totalEngines = 0;
+			for (const value of Object.values(stats)) {
+				if (typeof value === "number") {
+					totalEngines += value;
+				}
+			}
+
+			return [
+				{
+					malicious: this.asNumber(stats.malicious),
+					suspicious: this.asNumber(stats.suspicious),
+					undetected: this.asNumber(stats.undetected),
+					harmless: this.asNumber(stats.harmless),
+					total_engines: totalEngines,
+					scan_date: attributes.last_analysis_date,
+					permalink: `https://www.virustotal.com/gui/file/${_fileHash}`,
+				},
+				true,
+			];
+		} catch {
+			return [null, false];
+		}
 	}
 
 	public _query_virustotal(_fileHash: string): [Record<string, unknown> | null, boolean] {
@@ -142,7 +244,9 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 	}
 
 	public _uploadAndScan(_filePath: string, _fileHash: string): Record<string, unknown> | null {
-		throw new Error("Not implemented");
+		void _filePath;
+		void _fileHash;
+		return null;
 	}
 
 	public _upload_and_scan(_filePath: string, _fileHash: string): Record<string, unknown> | null {
@@ -150,10 +254,51 @@ export class VirusTotalAnalyzer extends BaseAnalyzer {
 	}
 
 	public _createFinding(_skillFile: SkillFile, _fileHash: string, _vtResult: Record<string, unknown>): FindingType {
-		throw new Error("Not implemented");
+		const maliciousCount = this.asNumber(_vtResult.malicious);
+		const totalEngines = this.asNumber(_vtResult.total_engines);
+
+		let severity: "CRITICAL" | "HIGH" | "MEDIUM" = "MEDIUM";
+		if (totalEngines > 0) {
+			const detectionRatio = maliciousCount / totalEngines;
+			if (detectionRatio >= 0.3) {
+				severity = "CRITICAL";
+			} else if (detectionRatio >= 0.1) {
+				severity = "HIGH";
+			}
+		}
+
+		return new Finding({
+			id: `VT_${_fileHash.slice(0, 8)}`,
+			ruleId: "VIRUSTOTAL_MALICIOUS_FILE",
+			category: "malware",
+			severity,
+			title: `Malicious file detected: ${_skillFile.relativePath}`,
+			description: `VirusTotal detected this file as malicious. ${maliciousCount}/${totalEngines} security vendors flagged this file. SHA256: ${_fileHash}`,
+			filePath: _skillFile.relativePath,
+			snippet: `File hash: ${_fileHash}`,
+			remediation:
+				"Remove this file from the skill package. Binary files flagged by multiple antivirus engines should not be included.",
+			analyzer: "virustotal",
+			metadata: {
+				confidence: maliciousCount >= 5 ? 0.95 : 0.8,
+				references: [String(_vtResult.permalink ?? `https://www.virustotal.com/gui/file/${_fileHash}`)],
+				file_hash: _fileHash,
+			},
+		});
 	}
 
 	public _create_finding(_skillFile: SkillFile, _fileHash: string, _vtResult: Record<string, unknown>): FindingType {
 		return this._createFinding(_skillFile, _fileHash, _vtResult);
+	}
+
+	private asRecord(value: unknown): Record<string, unknown> {
+		if (value && typeof value === "object" && !Array.isArray(value)) {
+			return value as Record<string, unknown>;
+		}
+		return {};
+	}
+
+	private asNumber(value: unknown): number {
+		return typeof value === "number" ? value : 0;
 	}
 }

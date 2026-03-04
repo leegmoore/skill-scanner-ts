@@ -27,13 +27,18 @@
 - [x] (Phase 2, Turn 7) Stage 2C skeleton (compile green): added `src/core/command-safety.ts`, `src/core/analyzers/bash-taint.ts`, and `src/core/analyzers/pipeline.ts` with parity-oriented APIs + Python-style alias methods and `Not implemented` stubs
 - [x] (Phase 2, Turn 7) Stage 2C skeleton wiring: exported new Stage 2C modules/types from `src/index.ts`
 - [x] (Phase 2, Turn 7) Stage 2C tests (Red, partial): ported `test_command_safety.py` to `test/core/command-safety.test.ts` (64 tests) and `test_pipeline_analyzer.py` to `test/core/analyzers/pipeline.test.ts` (16 tests)
+- [x] (Phase 2, Turn 8) Stage 2C tests (Red complete): ported `test_bash_taint_tracker.py` and `test_compound_sequences.py` to `test/core/analyzers/bash-taint.test.ts` (17 tests) and `test/core/analyzers/compound-sequences.test.ts` (19 tests)
+- [x] (Phase 2, Turn 8) Stage 2C implementation (Green): implemented `src/core/command-safety.ts` (`parseCommand`, `evaluateCommand`, command tier tables, dangerous arg overrides, policy-provided dangerous patterns)
+- [x] (Phase 2, Turn 8) Stage 2C implementation (Green): implemented `src/core/analyzers/bash-taint.ts` (assignment/source tracking, taint propagation, sink detection, severity classification)
+- [x] (Phase 2, Turn 8) Stage 2C implementation (Green): implemented `src/core/analyzers/pipeline.ts` (pipeline extraction/parsing, taint propagation severity/category mapping, dedupe, known-installer/doc/instructional demotion, compound sequence detection/filtering)
+- [x] (Phase 2, Turn 8) Verification: `bun run verify` passes (format:check, lint, typecheck, test)
 
 ## In Progress
-- [ ] Stage 2C tests (Red): port remaining `test_bash_taint_tracker.py` and `test_compound_sequences.py`
+- [ ] Await orchestrator direction for next phase/stage scope
 
 ## Up Next
-- [ ] Stage 2C tests: port `test_bash_taint_tracker.py` and `test_compound_sequences.py` to complete Red coverage
-- [ ] Stage 2C implementation: fill in pipeline analysis, command classification, bash taint tracking
+- [ ] Begin next phase skeleton/tests as soon as the orchestrator posts the next phase doc scope
+- [ ] Keep Stage 2C parity behavior stable while expanding Phase 3 analyzers
 
 ## Notes to Self
 - YARA test suite is slow (~60s) — each test recompiles all 14 rules. Consider a shared scanner fixture.
@@ -67,9 +72,13 @@
 - `bun run verify` currently fails in `bun run test` as expected for Red phase: 78 failures total, all from Stage 2C stubs (`parseCommand`, `evaluateCommand`, `PipelineAnalyzer.analyze`, `_sensitiveFilePatterns`).
 - `format:check`, `lint`, and `typecheck` pass before tests; only the 2 pre-existing Biome warnings remain (`noStaticOnlyClass`).
 - Commit/staging remains blocked in this sandbox (`fatal: Unable to create '/Users/leemoore/code/agent-cli-tools/skill-scanner-ts/.git/index.lock': Operation not permitted`).
+- Stage 2C Red is now complete: added `test/core/analyzers/bash-taint.test.ts` and `test/core/analyzers/compound-sequences.test.ts`; both map directly to the remaining Python suites.
+- Stage 2C Green is complete: `command-safety.ts`, `bash-taint.ts`, and `pipeline.ts` now port Python behavior and policy hooks; all Stage 2C tests pass.
+- `bun run verify` is green with 22/22 test files and 463/463 tests passing.
+- Kept lint baseline stable: only the two pre-existing `noStaticOnlyClass` warnings remain in `src/config/constants.ts` and `src/threats/threat-mapping.ts`.
 
 ## Next Turn Goal
-Finish Stage 2C Red by porting `test_bash_taint_tracker.py` and `test_compound_sequences.py`, then begin Stage 2C Green implementation starting with `src/core/command-safety.ts`.
+Start the next orchestrator-assigned phase (expected Phase 3) from Skeleton in strict TDD order without regressing the completed Phase 2 test baseline.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

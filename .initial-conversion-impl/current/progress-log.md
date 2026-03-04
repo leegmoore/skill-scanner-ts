@@ -10,13 +10,21 @@
 - [x] (Phase 2, Turn 3) Stage 2B skeleton (compile green): added module shells for `file-magic`, `content-extractor`, `bytecode` analyzer, and `analyzability` with stubbed APIs and type scaffolding
 - [x] (Phase 2, Turn 3) Stage 2B skeleton (compile green): added remaining check-pack shells `assets`, `archives`, `bytecode`, `consistency`, `analyzability`, `external-tools`, and `allowed-tools`
 - [x] (Phase 2, Turn 3) Verification: `bun run typecheck` and `bun run verify` pass after Stage 2B skeleton scaffolding
+- [x] (Phase 2, Turn 4) Stage 2B tests (Red): ported `test_file_magic.py` into `test/core/file-magic.test.ts` (47 tests) with parity coverage for magic detection, extension mismatch severities, confidence thresholds, and extension family mapping
+- [x] (Phase 2, Turn 4) Stage 2B tests (Red): ported `test_extractors.py` into `test/core/extractors/content-extractor.test.ts` (13 tests), including ZIP/TAR path traversal, symlink/hardlink rejection, zip bomb, nested archives, Office macro checks, and extracted metadata assertions
+- [x] (Phase 2, Turn 4) Stage 2B tests (Red): ported `test_bytecode_analyzer.py` into `test/core/analyzers/bytecode.test.ts` (11 tests) with source matching and stem-collision scenarios plus policy integration checks
+- [x] (Phase 2, Turn 4) Stage 2B tests (Red): ported `test_analyzability.py` into `test/core/analyzability.test.ts` (6 tests) for score/risk calculations and report serialization
+- [x] (Phase 2, Turn 4) Added archive fixture utilities in `test/helpers/archive-builders.ts` for dependency-free ZIP/TAR/TAR.GZ generation used by extractor tests
 
 ## In Progress
-- [ ] Stage 2B tests (Red): port `test_file_magic.py`, `test_extractors.py`, `test_bytecode_analyzer.py`, and `test_analyzability.py` into Vitest suites that fail on current stubs
+- [ ] Stage 2B implementation (Green): implement `file-magic`, `content-extractor`, `bytecode` analyzer, `analyzability`, and remaining Stage 2B check packs to satisfy new Red suites
 
 ## Up Next
-- [ ] Stage 2B tests: port test_file_magic.py, test_extractors.py, test_bytecode_analyzer.py, test_analyzability.py
-- [ ] Stage 2B implementation: fill in file magic, content extraction, bytecode verification, remaining check packs
+- [ ] Stage 2B implementation: `src/core/file-magic.ts` parity implementation (magic signatures, extension mismatch severity rules, confidence gating, shebang compatibility policy)
+- [ ] Stage 2B implementation: `src/core/extractors/content-extractor.ts` archive extraction (ZIP/TAR), safety checks, recursive extraction, Office macro/OLE detection, and non-throwing `cleanup()`
+- [ ] Stage 2B implementation: `src/core/analyzers/bytecode.ts` source matching + bytecode comparison scaffolding parity with Python behavior
+- [ ] Stage 2B implementation: `src/core/analyzability.ts` weighted analyzability scoring + `toDict()` report shape
+- [ ] Stage 2B implementation: remaining check packs (`assets`, `archives`, `bytecode`, `consistency`, `analyzability`, `external-tools`, `allowed-tools`)
 - [ ] Stage 2C skeleton: PipelineAnalyzer, CommandSafety, BashTaintTracker
 - [ ] Stage 2C tests: port test_pipeline_analyzer.py, test_command_safety.py, test_bash_taint_tracker.py, test_compound_sequences.py
 - [ ] Stage 2C implementation: fill in pipeline analysis, command classification, bash taint tracking
@@ -35,9 +43,14 @@
 - Commit attempt remains blocked this turn as well: `fatal: Unable to create '/Users/leemoore/code/agent-cli-tools/skill-scanner-ts/.git/index.lock': Operation not permitted`.
 - Stage 2B skeleton files added: `src/core/file-magic.ts`, `src/core/extractors/content-extractor.ts`, `src/core/analyzers/bytecode.ts`, `src/core/analyzability.ts`, and seven new check-pack modules under `src/checks/`.
 - New skeleton methods currently throw `new Error("Not implemented")`, including `ContentExtractor.cleanup()`; when porting extractor tests, keep cleanup callable in `finally` blocks (convert to non-throwing implementation early in Stage 2B Green).
+- Stage 2B Red suites added and compiling: `test/core/file-magic.test.ts`, `test/core/extractors/content-extractor.test.ts`, `test/core/analyzers/bytecode.test.ts`, `test/core/analyzability.test.ts`.
+- Added `test/helpers/archive-builders.ts` (custom ZIP/TAR/TAR.GZ builders) to avoid external archive CLI dependencies in tests.
+- `bun run verify` now fails in `bun run test` as expected for Red phase: 71 failing tests, all due Stage 2B stubs throwing `Not implemented` in `file-magic`, `content-extractor`, `bytecode`, and `analyzability`.
+- `biome lint` still reports only the 2 pre-existing `noStaticOnlyClass` warnings in `src/config/constants.ts` and `src/threats/threat-mapping.ts`; no new lint warnings introduced by this turn.
+- Commit attempt in this turn remains blocked by sandbox/git permissions: `fatal: Unable to create '/Users/leemoore/code/agent-cli-tools/skill-scanner-ts/.git/index.lock': Operation not permitted`.
 
 ## Next Turn Goal
-Stage 2B tests (Red): port `test_file_magic.py`, `test_extractors.py`, `test_bytecode_analyzer.py`, and `test_analyzability.py` into TS/Vitest with fixtures and helpers so tests compile and run, failing only because Stage 2B stubs are not implemented.
+Start Stage 2B implementation (Green): implement `file-magic` first and get `test/core/file-magic.test.ts` passing, then implement `analyzability` and `bytecode` modules, and finally `content-extractor`; finish by driving failing-count down from the 71 Red failures.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

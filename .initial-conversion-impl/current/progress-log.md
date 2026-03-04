@@ -10,12 +10,14 @@
 - [x] (Phase 3, Turn 22) Stage 3A parser/context implementation: replaced parser stub behavior with tree-sitter-backed AST extraction (imports, functions, calls, assignments, class/module strings, tool/security indicators) and aligned `SkillScriptContext.toDict()` structure to Python parity fields
 - [x] (Phase 3, Turn 22) Stage 3A semantic modules implementation: replaced `NameResolver` and `TypeAnalyzer` `Not implemented` stubs with tree-sitter node traversal implementations
 - [x] (Phase 3, Turn 22) Verification: `bun run verify` passes after Stage 3A implementation updates
+- [x] (Phase 3, Turn 23) Stage 3B skeleton (compile green): added shared IR types in `src/analysis/ir.ts` and created parity-oriented stub modules `src/analysis/taint/tracker.ts`, `src/analysis/cfg/builder.ts`, `src/analysis/dataflow/forward-analysis.ts`, `src/analysis/interprocedural/call-graph.ts`, `src/analysis/interprocedural/cross-file.ts`
+- [x] (Phase 3, Turn 23) Stage 3B skeleton wiring: exported Stage 3B IR/types/classes from `src/index.ts` for upcoming Red test imports
+- [x] (Phase 3, Turn 23) Verification: `bun run typecheck` and `bun run verify` pass after Stage 3B skeleton scaffolding
 
 ## In Progress
-- [ ] Stage 3B skeleton: define IR and scaffold taint tracker, CFG builder, forward analysis, and interprocedural modules with compile-green stubs
+- [ ] Stage 3B tests (Red): port `behavioral/test_enhanced_behavioral.py` dataflow-focused cases into Vitest suites targeting taint/CFG/forward/interprocedural APIs
 
 ## Up Next
-- [ ] Stage 3B skeleton: taint tracker, forward analysis, CFG builder, call-graph, cross-file modules
 - [ ] Stage 3B tests (Red): port from `behavioral/test_enhanced_behavioral.py` and create targeted dataflow tests
 - [ ] Stage 3B implementation (Green): taint tracker → CFG → forward analysis → interprocedural
 - [ ] Stage 3C skeleton: behavioral analyzer, trigger analyzer, trigger check functions
@@ -27,10 +29,11 @@
 - D-007: Use `web-tree-sitter` (WASM), NOT native `tree-sitter`.
 - D-022: Parser/context APIs are async-first for web-tree-sitter init and WASM loading.
 - Python parser now treats any tree-sitter syntax-error tree (`rootNode.hasError`) as parse failure to preserve `ast.parse()` semantics for Stage 3A callers.
+- Stage 3B stubs currently expose helper methods as `protected/public` (instead of `private`) to satisfy strict `noUnusedLocals` during skeleton phase; tighten visibility during Green implementation as methods become used.
 - Keep Phase 1 + Phase 2 tests green throughout Phase 3.
 
 ## Next Turn Goal
-- Finish Stage 3B skeleton (compile green): add the dataflow/taint/CFG/interprocedural module stubs plus shared Stage 3B IR types, and run `bun run typecheck`.
+- Complete Stage 3B tests (Red): add Vitest coverage for taint tracker, CFG/dataflow scaffolding, and interprocedural call-graph/cross-file entry points so tests compile and fail on `Not implemented` behavior rather than missing interfaces.
 
 ## Guardrails (written by orchestrator — do not modify)
 <!-- orchestrator writes course corrections here -->

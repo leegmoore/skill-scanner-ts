@@ -49,6 +49,17 @@ export {
 	checkPdfDocuments,
 } from "./checks/external-tools.js";
 export { ContextExtractor, SkillScriptContext } from "./analysis/context-extractor.js";
+export {
+	CallSite,
+	DataFlowNode,
+	DataFlowNodeKind,
+	FlowOperation,
+	FunctionContext,
+	SourcePosition,
+	SourceRange,
+	TaintLabel,
+	TaintLabelKind,
+} from "./analysis/ir.js";
 export { NameResolver, Scope } from "./analysis/semantic/name-resolver.js";
 export { Type, TypeAnalyzer, TypeKind } from "./analysis/semantic/type-analyzer.js";
 export { PythonParser } from "./analysis/parser/python-parser.js";
@@ -57,6 +68,36 @@ export {
 	type ParserSession,
 	type SupportedTreeSitterLanguage,
 } from "./analysis/parser/tree-sitter-setup.js";
+export {
+	CFGNode,
+	ControlFlowGraph,
+	DataFlowAnalyzer,
+} from "./analysis/cfg/builder.js";
+export {
+	FlowPath,
+	ForwardDataflowAnalysis,
+	ForwardFlowFact,
+	type FlowPathOptions,
+	type ForwardFlowFactOptions,
+} from "./analysis/dataflow/forward-analysis.js";
+export {
+	CallGraph,
+	CallGraphAnalyzer,
+	type ParameterFlowAcrossFiles,
+} from "./analysis/interprocedural/call-graph.js";
+export {
+	CrossFileAnalyzer,
+	CrossFileCorrelation,
+	type CrossFileCorrelationOptions,
+} from "./analysis/interprocedural/cross-file.js";
+export {
+	ShapeEnvironment,
+	Taint,
+	TaintShape,
+	TaintStatus,
+	type TaintOptions,
+	type TaintShapeOptions,
+} from "./analysis/taint/tracker.js";
 
 export { SkillLoader, loadSkill } from "./core/loader.js";
 export {
